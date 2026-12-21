@@ -63,11 +63,18 @@ export function analytics(call,owner_id) {
         issue=e.message;
       }
       if(range) throw new Notice(issue);
+      let item,source='wall.getById';
       try {
-        const item=await getWallPost(call,owner_id,post_id);
-        return {source:'wall.getById',warning:issue,range:'current_counters_only',
-          post:{id:post_id,...Object.fromEntries(['views','likes','comments','reposts'].map(k=>[k,item[k]?.count??null]))}};
-      } catch {throw new Notice(issue+' Счётчики стены также недоступны.');}
+        item=await getWallPost(call,owner_id,post_id);
+      } catch (e) {
+        if(e.vkCode!==1051) throw new Notice(issue+' Счётчики стены также недоступны.');
+        source='wall.get';
+        issue+=' VK 1051 для wall.getById. Проверена первая страница стены (до 100 записей).';
+        item=await recentPost(call,owner_id,post_id);
+        if(!item) throw new Notice(issue+' Запись не найдена в этой выборке. Укажите период для get_post_stats.');
+      }
+      return {source,warning:issue,range:'current_counters_only',
+        post:{id:post_id,...Object.fromEntries(['views','likes','comments','reposts'].map(k=>[k,item[k]?.count??null]))}};
     }
   };
 }
@@ -77,4 +84,10 @@ export async function getWallPost(call,owner_id,id) {
   if(!p || p.owner_id!==owner_id || p.id!==id || p.is_deleted)
     throw new Notice('Запись недоступна на стене выбранного сообщества.');
   return p;
+}
+
+// A bounded, read-only lookup. Never use a wall listing to authorize edits.
+export async function recentPost(call,owner_id,id) {
+  const page=await call('wall.get',{owner_id,filter:'owner',offset:0,count:100});
+  return page.items?.find(p=>p.owner_id===owner_id && p.id===id && !p.is_deleted);
 }

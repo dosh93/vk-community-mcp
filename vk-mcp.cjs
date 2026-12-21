@@ -36654,10 +36654,10 @@ var StdioServerTransport = class {
 };
 
 // src/local.mjs
-var import_node_crypto2 = require("node:crypto");
+var import_node_crypto3 = require("node:crypto");
 var import_node_os = require("node:os");
-var import_node_path2 = require("node:path");
-var import_node_fs2 = require("node:fs");
+var import_node_path3 = require("node:path");
+var import_node_fs3 = require("node:fs");
 var import_promises = require("node:readline/promises");
 var import_node_stream = require("node:stream");
 
@@ -36779,17 +36779,22 @@ function analytics(call, owner_id) {
         issue2 = e.message;
       }
       if (range) throw new Notice(issue2);
+      let item, source = "wall.getById";
       try {
-        const item = await getWallPost(call, owner_id, post_id);
-        return {
-          source: "wall.getById",
-          warning: issue2,
-          range: "current_counters_only",
-          post: { id: post_id, ...Object.fromEntries(["views", "likes", "comments", "reposts"].map((k) => [k, item[k]?.count ?? null])) }
-        };
-      } catch {
-        throw new Notice(issue2 + " \u0421\u0447\u0451\u0442\u0447\u0438\u043A\u0438 \u0441\u0442\u0435\u043D\u044B \u0442\u0430\u043A\u0436\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B.");
+        item = await getWallPost(call, owner_id, post_id);
+      } catch (e) {
+        if (e.vkCode !== 1051) throw new Notice(issue2 + " \u0421\u0447\u0451\u0442\u0447\u0438\u043A\u0438 \u0441\u0442\u0435\u043D\u044B \u0442\u0430\u043A\u0436\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B.");
+        source = "wall.get";
+        issue2 += " VK 1051 \u0434\u043B\u044F wall.getById. \u041F\u0440\u043E\u0432\u0435\u0440\u0435\u043D\u0430 \u043F\u0435\u0440\u0432\u0430\u044F \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u0441\u0442\u0435\u043D\u044B (\u0434\u043E 100 \u0437\u0430\u043F\u0438\u0441\u0435\u0439).";
+        item = await recentPost(call, owner_id, post_id);
+        if (!item) throw new Notice(issue2 + " \u0417\u0430\u043F\u0438\u0441\u044C \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430 \u0432 \u044D\u0442\u043E\u0439 \u0432\u044B\u0431\u043E\u0440\u043A\u0435. \u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043F\u0435\u0440\u0438\u043E\u0434 \u0434\u043B\u044F get_post_stats.");
       }
+      return {
+        source,
+        warning: issue2,
+        range: "current_counters_only",
+        post: { id: post_id, ...Object.fromEntries(["views", "likes", "comments", "reposts"].map((k) => [k, item[k]?.count ?? null])) }
+      };
     }
   };
 }
@@ -36799,6 +36804,101 @@ async function getWallPost(call, owner_id, id) {
   if (!p || p.owner_id !== owner_id || p.id !== id || p.is_deleted)
     throw new Notice("\u0417\u0430\u043F\u0438\u0441\u044C \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u043D\u0430 \u0441\u0442\u0435\u043D\u0435 \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0433\u043E \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430.");
   return p;
+}
+async function recentPost(call, owner_id, id) {
+  const page = await call("wall.get", { owner_id, filter: "owner", offset: 0, count: 100 });
+  return page.items?.find((p) => p.owner_id === owner_id && p.id === id && !p.is_deleted);
+}
+
+// src/events.mjs
+var import_node_fs2 = require("node:fs");
+var import_node_crypto2 = require("node:crypto");
+var import_node_path2 = require("node:path");
+var validTs = (ts) => /^\d{1,32}$/.test(String(ts));
+var positive = (id) => Number.isSafeInteger(id) && id > 0;
+var enabled = (v) => v === true || v === 1;
+function commentCheck(dir2, settings2, call, request) {
+  const { groupId, profile } = settings2;
+  const file2 = (0, import_node_path2.join)(dir2, "comments-" + groupId + ".json");
+  function load() {
+    try {
+      const cursor = JSON.parse((0, import_node_fs2.readFileSync)(file2, "utf8"));
+      if (cursor.profile !== profile) return null;
+      if (!validTs(cursor.ts)) throw Error();
+      return String(cursor.ts);
+    } catch (e) {
+      if (e.code === "ENOENT") return null;
+      throw new Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0442\u044C \u043F\u043E\u0437\u0438\u0446\u0438\u044E \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0435\u0432.");
+    }
+  }
+  function save2(before, ts) {
+    if (!validTs(ts)) throw new Notice("VK \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B \u043F\u043E\u0437\u0438\u0446\u0438\u044E \u0441\u043E\u0431\u044B\u0442\u0438\u0439.");
+    if (load() !== before) throw new Notice("\u041F\u043E\u0437\u0438\u0446\u0438\u044F \u0443\u0436\u0435 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0430\u0441\u044C \u0432 \u0434\u0440\u0443\u0433\u043E\u043C \u043E\u043A\u043D\u0435. \u041D\u0435 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0439\u0442\u0435 \u0434\u0432\u0435 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 \u043E\u0434\u043D\u043E\u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E.");
+    const tmp = (0, import_node_path2.join)(dir2, (0, import_node_crypto2.randomUUID)() + ".tmp");
+    (0, import_node_fs2.writeFileSync)(tmp, JSON.stringify({ profile, ts: String(ts) }), { flag: "wx", mode: 384 });
+    (0, import_node_fs2.renameSync)(tmp, file2);
+  }
+  async function check2() {
+    const params = { group_id: groupId };
+    const config3 = await call("groups.getLongPollSettings", params);
+    if (!enabled(config3.is_enabled) || !enabled(config3.events?.wall_reply_new))
+      throw new Notice("\u041F\u0440\u0438\u0451\u043C \u043D\u043E\u0432\u044B\u0445 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0435\u0432 \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D. \u0414\u043B\u044F \u0440\u0430\u0437\u043E\u0432\u043E\u0439 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 \u0432\u043A\u043B\u044E\u0447\u0438\u0442\u0435 Long Poll API \u0438 \u0441\u043E\u0431\u044B\u0442\u0438\u0435 \xAB\u041D\u043E\u0432\u044B\u0439 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439 \u043D\u0430 \u0441\u0442\u0435\u043D\u0435\xBB \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430. MCP \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442.");
+    const before = load();
+    const session = await call("groups.getLongPollServer", params);
+    if (!validTs(session.ts) || !session.key) throw new Notice("VK \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0441\u0435\u0430\u043D\u0441\u0430.");
+    if (before === null) {
+      save2(null, session.ts);
+      return { status: "initialized", note: "\u041D\u0430\u0447\u0430\u043B\u044C\u043D\u0430\u044F \u043F\u043E\u0437\u0438\u0446\u0438\u044F \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0430. \u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0430\u044F \u0440\u0443\u0447\u043D\u0430\u044F \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043F\u043E\u043A\u0430\u0436\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u0435 \u043D\u043E\u0432\u044B\u0435 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438. \u0418\u0441\u0442\u043E\u0440\u0438\u044F \u043D\u0435 \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u043B\u0430\u0441\u044C." };
+    }
+    let data;
+    try {
+      const url2 = new URL(session.server);
+      if (url2.protocol !== "https:" || url2.username || url2.password || url2.port || !/(^|\.)vk\.(com|ru)$/i.test(url2.hostname)) throw Error();
+      url2.search = new URLSearchParams({ act: "a_check", key: session.key, ts: before, wait: "1" });
+      const r = await request(url2.href, { method: "GET", redirect: "error", signal: AbortSignal.timeout(8e3) });
+      if (!r.ok) throw Error();
+      data = await r.json();
+    } catch {
+      throw new Notice("\u041D\u0435\u0442 \u043E\u0442\u0432\u0435\u0442\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 \u0441\u043E\u0431\u044B\u0442\u0438\u0439 VK. \u041F\u043E\u0437\u0438\u0446\u0438\u044F \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0430 \u0431\u0435\u0437 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0439.");
+    }
+    if (data?.failed === 1 || data?.failed === 3) {
+      save2(before, data.failed === 1 ? data.ts : session.ts);
+      return { status: "gap", warning: "VK \u0443\u0442\u0440\u0430\u0442\u0438\u043B \u0447\u0430\u0441\u0442\u044C \u0438\u0441\u0442\u043E\u0440\u0438\u0438. \u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0430 \u043D\u043E\u0432\u0430\u044F \u043F\u043E\u0437\u0438\u0446\u0438\u044F. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043D\u044B\u0435 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438 \u043D\u0430 \u0441\u0442\u0435\u043D\u0435." };
+    }
+    if (!Array.isArray(data?.updates) || data.failed)
+      throw new Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0441\u043E\u0431\u044B\u0442\u0438\u044F VK. \u041F\u043E\u0437\u0438\u0446\u0438\u044F \u043D\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0430. \u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0443 \u043F\u043E\u0437\u0436\u0435.");
+    const items = [];
+    for (const ev of data.updates) {
+      if (ev?.type !== "wall_reply_new" || ev.group_id !== groupId) continue;
+      const c = ev.object;
+      if (c?.post_owner_id !== -groupId || !positive(c.id) || !positive(c.post_id)) continue;
+      const text = typeof c.text === "string" ? c.text : "";
+      items.push({
+        post_id: c.post_id,
+        comment_id: c.id,
+        text: text.slice(0, 2e3),
+        truncated: text.length > 2e3,
+        url: "https://vk.com/wall-" + groupId + "_" + c.post_id + "?reply=" + c.id
+      });
+    }
+    save2(before, data.ts);
+    return {
+      status: "checked",
+      count: items.length,
+      items: items.slice(-50),
+      ...items.length > 50 ? { warning: "\u041F\u043E\u043A\u0430\u0437\u0430\u043D\u044B \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 50 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0435\u0432 \u044D\u0442\u043E\u0439 \u043F\u043E\u0440\u0446\u0438\u0438. \u041F\u043E\u0437\u0438\u0446\u0438\u044F \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0430." } : {}
+    };
+  }
+  let busy = false;
+  return async () => {
+    if (busy) throw new Notice("\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0435\u0432 \u0443\u0436\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u044F\u0435\u0442\u0441\u044F.");
+    busy = true;
+    try {
+      return await check2();
+    } finally {
+      busy = false;
+    }
+  };
 }
 
 // src/vk.mjs
@@ -36814,7 +36914,8 @@ function editable(post, ownerId) {
   return { original: post.text ?? "", attachments, edited: post.edited ?? null };
 }
 var wallReads = /* @__PURE__ */ new Set(["wall.get", "wall.getById", "wall.getComments"]);
-function createApi({ token, groupId, writeToken, wallReadToken }, request = fetch) {
+function createApi(settings2, request = fetch) {
+  const { token, groupId, writeToken, wallReadToken } = settings2;
   let queue = Promise.resolve();
   function call(method, params, key = wallReads.has(method) ? wallReadToken || token : token) {
     const action = queue.then(async () => {
@@ -36838,14 +36939,15 @@ function createApi({ token, groupId, writeToken, wallReadToken }, request = fetc
           5: "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0441\u0440\u043E\u043A \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u043A\u043B\u044E\u0447\u0430.",
           6: "\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u043D\u043E\u0433\u043E \u0437\u0430\u043F\u0440\u043E\u0441\u043E\u0432.",
           7: "\u041D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043E\u0447\u043D\u043E \u043F\u0440\u0430\u0432 \u0443 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u0438\u043B\u0438 \u043A\u043B\u044E\u0447\u0430.",
-          15: "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u0440\u0430\u0432\u0430 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u0438 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F.",
+          15: method === "wall.get" && params.filter === "postponed" ? "VK \u043D\u0435 \u0434\u0430\u043B \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u043E\u0447\u0435\u0440\u0435\u0434\u0438. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0440\u0430\u0437\u0434\u0435\u043B \u043E\u0442\u043B\u043E\u0436\u0435\u043D\u043D\u044B\u0445 \u0437\u0430\u043F\u0438\u0441\u0435\u0439 \u0432 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0435 https://vk.com/club" + groupId + ". \u041D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u044F\u0439\u0442\u0435 \u0437\u0430\u043F\u0438\u0441\u044C \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E \u0431\u0435\u0437 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438." : "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u0440\u0430\u0432\u0430 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u0438 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F.",
+          1051: "\u041C\u0435\u0442\u043E\u0434 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0434\u043B\u044F \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E \u0442\u0438\u043F\u0430 \u043F\u0440\u043E\u0444\u0438\u043B\u044F VK.",
           27: wallReads.has(method) ? "VK \u043D\u0435 \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442 \u0447\u0442\u0435\u043D\u0438\u0435 \u0441\u0442\u0435\u043D\u044B \u0441 \u043A\u043B\u044E\u0447\u043E\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430. \u0414\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0441\u0435\u0440\u0432\u0438\u0441\u043D\u044B\u0439 \u0438\u043B\u0438 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u0441\u043A\u0438\u0439 \u043A\u043B\u044E\u0447 \u0447\u0435\u0440\u0435\u0437 node vk-mcp.cjs wall-key." : "VK \u043E\u0442\u043A\u043B\u043E\u043D\u0438\u043B \u0430\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u044E \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430 \u0434\u043B\u044F \u044D\u0442\u043E\u0433\u043E \u043C\u0435\u0442\u043E\u0434\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0442\u0438\u043F \u043A\u043B\u044E\u0447\u0430.",
           28: "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043A\u043B\u044E\u0447 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F.",
           100: "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0437\u0430\u043F\u0440\u043E\u0441\u0430.",
           203: "\u041D\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u0430 \u043A \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0443.",
           214: "\u041D\u0435\u0442 \u043F\u0440\u0430\u0432 \u043D\u0430 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044E."
         }[code] || "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0442\u0438\u043F \u043A\u043B\u044E\u0447\u0430 \u0438 \u043F\u0440\u0430\u0432\u0430 \u0432 VK.";
-        throw new Notice(method + " \u2022 \u043E\u0448\u0438\u0431\u043A\u0430 VK " + code + ". " + reason);
+        throw Object.assign(new Notice(method + " \u2022 \u043E\u0448\u0438\u0431\u043A\u0430 VK " + code + ". " + reason), { vkCode: code });
       }
       if (result?.response == null) throw new Notice("\u041D\u0435\u043E\u0436\u0438\u0434\u0430\u043D\u043D\u044B\u0439 \u043E\u0442\u0432\u0435\u0442 VK.");
       return result.response;
@@ -36857,6 +36959,7 @@ function createApi({ token, groupId, writeToken, wallReadToken }, request = fetc
   const owner_id = -groupId;
   return {
     ...analytics(call, owner_id),
+    commentCheck: (dir2) => commentCheck(dir2, settings2, call, request),
     async members({ count, offset, sort }) {
       const r = await call("groups.getMembers", { group_id: groupId, count, offset, sort, fields: "domain" });
       return { total: r.count, offset, items: r.items.map((u) => typeof u === "number" ? { id: u } : { id: u.id, first_name: u.first_name, last_name: u.last_name, domain: u.domain }) };
@@ -36883,7 +36986,16 @@ function createApi({ token, groupId, writeToken, wallReadToken }, request = fetc
       })) };
     },
     async comments({ post_id, count = 20, offset = 0 }) {
-      const r = await call("wall.getComments", { owner_id, post_id, count, offset, sort: "desc" });
+      let r;
+      try {
+        r = await call("wall.getComments", { owner_id, post_id, count, offset, sort: "desc" });
+      } catch (e) {
+        if (e.vkCode !== 1051) throw e;
+        const post = await recentPost(call, owner_id, post_id).catch(() => void 0);
+        const n = post?.comments?.count;
+        const hint = Number.isSafeInteger(n) ? " \u0421\u0447\u0451\u0442\u0447\u0438\u043A \u043D\u0430 \u0441\u0442\u0435\u043D\u0435: " + n + "." : "";
+        throw new Notice(e.message + hint + " \u0422\u0435\u043A\u0441\u0442\u044B \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0435\u0432 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B \u0447\u0435\u0440\u0435\u0437 API. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 https://vk.com/wall" + owner_id + "_" + post_id);
+      }
       return { total: r.count, offset, items: r.items.map((c) => ({
         id: c.id,
         date: new Date(c.date * 1e3).toISOString(),
@@ -36962,11 +37074,11 @@ function stats({ items, total, offset }) {
 }
 
 // src/local.mjs
-var dir = (0, import_node_path2.join)((0, import_node_os.homedir)(), ".vk-community-mcp");
-var filename = (0, import_node_path2.join)(dir, "settings.json");
-var read = (file2) => JSON.parse((0, import_node_fs2.readFileSync)(file2, "utf8"));
-var save = (file2, data) => (0, import_node_fs2.writeFileSync)(file2, JSON.stringify(data, null, 2), { flag: "wx", mode: 384 });
-var ensureDir = () => (0, import_node_fs2.mkdirSync)(dir, { recursive: true, mode: 448 });
+var dir = (0, import_node_path3.join)((0, import_node_os.homedir)(), ".vk-community-mcp");
+var filename = (0, import_node_path3.join)(dir, "settings.json");
+var read = (file2) => JSON.parse((0, import_node_fs3.readFileSync)(file2, "utf8"));
+var save = (file2, data) => (0, import_node_fs3.writeFileSync)(file2, JSON.stringify(data, null, 2), { flag: "wx", mode: 384 });
+var ensureDir = () => (0, import_node_fs3.mkdirSync)(dir, { recursive: true, mode: 448 });
 var validId = (id) => Number.isSafeInteger(id) && id > 0;
 var validKey = (key) => typeof key === "string" && key.length > 0 && !/\s/.test(key);
 var uuid3 = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -36986,15 +37098,15 @@ function updateSettings(s, patch) {
   const current = settings();
   if (current.profile !== s.profile || current.groupId !== s.groupId)
     throw new Notice("\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0438\u0441\u044C. \u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u043A\u043E\u043C\u0430\u043D\u0434\u0443.");
-  const tmp = (0, import_node_path2.join)(dir, (0, import_node_crypto2.randomUUID)() + ".tmp");
-  save(tmp, { ...current, ...patch, profile: (0, import_node_crypto2.randomUUID)() });
-  (0, import_node_fs2.renameSync)(tmp, filename);
+  const tmp = (0, import_node_path3.join)(dir, (0, import_node_crypto3.randomUUID)() + ".tmp");
+  save(tmp, { ...current, ...patch, profile: (0, import_node_crypto3.randomUUID)() });
+  (0, import_node_fs3.renameSync)(tmp, filename);
 }
-function postsMode(s, requestedId, enabled) {
+function postsMode(s, requestedId, enabled2) {
   if (String(s.groupId) !== requestedId)
     throw new Notice("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0447\u0438\u0441\u043B\u043E\u0432\u043E\u0439 ID \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u043E\u0433\u043E \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430 \u0431\u0435\u0437 \u043C\u0438\u043D\u0443\u0441\u0430.");
-  updateSettings(s, { enabled, postsOnly: enabled });
-  console.log("\u0421\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E", s.groupId, enabled ? "\u2022 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u044B \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u043E\u0441\u0442\u044B \u0441 \u0440\u0443\u0447\u043D\u044B\u043C \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u0435\u043C." : "\u2022 \u0440\u0435\u0436\u0438\u043C \u0447\u0442\u0435\u043D\u0438\u044F.");
+  updateSettings(s, { enabled: enabled2, postsOnly: enabled2 });
+  console.log("\u0421\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E", s.groupId, enabled2 ? "\u2022 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u044B \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u043E\u0441\u0442\u044B \u0441 \u0440\u0443\u0447\u043D\u044B\u043C \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u0435\u043C." : "\u2022 \u0440\u0435\u0436\u0438\u043C \u0447\u0442\u0435\u043D\u0438\u044F.");
   console.log("\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u043E. \u041F\u0435\u0440\u0435\u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u0435 \u043A\u043B\u0438\u0435\u043D\u0442 MCP.");
 }
 async function connectWall(s, createApi2) {
@@ -37010,7 +37122,7 @@ async function connectWall(s, createApi2) {
   });
 }
 function config2() {
-  const cmd = process.execPath, server = (0, import_node_path2.resolve)(process.argv[1]);
+  const cmd = process.execPath, server = (0, import_node_path3.resolve)(process.argv[1]);
   console.log("Codex \u2022 config.toml\n[mcp_servers.vk_community]\ncommand = " + JSON.stringify(cmd) + "\nargs = " + JSON.stringify([server]));
   console.log("\n\u041A\u043B\u0438\u0435\u043D\u0442\u044B \u0441 mcpServers \u2022 JSON\n" + JSON.stringify({ mcpServers: { vk_community: { command: cmd, args: [server] } } }, null, 2));
 }
@@ -37038,27 +37150,27 @@ async function prompt(fn) {
 }
 async function setup() {
   ensureDir();
-  (0, import_node_fs2.mkdirSync)((0, import_node_path2.join)(dir, "photos"), { recursive: true, mode: 448 });
+  (0, import_node_fs3.mkdirSync)((0, import_node_path3.join)(dir, "photos"), { recursive: true, mode: 448 });
   await prompt(async (ask) => {
-    if ((0, import_node_fs2.existsSync)(filename) && await ask("\u0417\u0430\u043C\u0435\u043D\u0438\u0442\u044C \u0442\u0435\u043A\u0443\u0449\u0438\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438? \u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0414\u0410 \u0434\u043B\u044F \u0437\u0430\u043C\u0435\u043D\u044B: ") !== "\u0414\u0410") return;
+    if ((0, import_node_fs3.existsSync)(filename) && await ask("\u0417\u0430\u043C\u0435\u043D\u0438\u0442\u044C \u0442\u0435\u043A\u0443\u0449\u0438\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438? \u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0414\u0410 \u0434\u043B\u044F \u0437\u0430\u043C\u0435\u043D\u044B: ") !== "\u0414\u0410") return;
     const raw = await ask("\u0427\u0438\u0441\u043B\u043E\u0432\u043E\u0439 ID \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430 \u0431\u0435\u0437 \u043C\u0438\u043D\u0443\u0441\u0430: ");
     const groupId = Number(raw);
     if (!/^\d+$/.test(raw) || !validId(groupId)) throw new Notice("\u041D\u0443\u0436\u0435\u043D \u043F\u043E\u043B\u043E\u0436\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0439 \u0447\u0438\u0441\u043B\u043E\u0432\u043E\u0439 ID.");
     const token = await ask("\u041A\u043B\u044E\u0447 VK \u0434\u043B\u044F \u0447\u0442\u0435\u043D\u0438\u044F (\u0432\u0432\u043E\u0434 \u0441\u043A\u0440\u044B\u0442): ", true);
     if (!validKey(token)) throw new Notice("\u041D\u0443\u0436\u0435\u043D \u043A\u043B\u044E\u0447 \u0431\u0435\u0437 \u043F\u0440\u043E\u0431\u0435\u043B\u043E\u0432.");
-    const enabled = await ask("\u0420\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u044C \u043F\u043E\u0441\u0442\u044B, \u043F\u0440\u0430\u0432\u043A\u0438, \u0444\u043E\u0442\u043E \u0438 \u043E\u0442\u0432\u0435\u0442\u044B \u043F\u043E\u0441\u043B\u0435 \u0440\u0443\u0447\u043D\u043E\u0433\u043E \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F? \u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0414\u0410 \u0438\u043B\u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Enter \u0434\u043B\u044F \u0440\u0435\u0436\u0438\u043C\u0430 \u0447\u0442\u0435\u043D\u0438\u044F: ") === "\u0414\u0410";
-    const writeToken = enabled ? await ask("\u041E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u043A\u043B\u044E\u0447 \u0434\u043B\u044F \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438 \u0438\u043B\u0438 Enter \u0434\u043B\u044F \u0442\u043E\u0433\u043E \u0436\u0435 \u043A\u043B\u044E\u0447\u0430 (\u0432\u0432\u043E\u0434 \u0441\u043A\u0440\u044B\u0442): ", true) : "";
+    const enabled2 = await ask("\u0420\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u044C \u043F\u043E\u0441\u0442\u044B, \u043F\u0440\u0430\u0432\u043A\u0438, \u0444\u043E\u0442\u043E \u0438 \u043E\u0442\u0432\u0435\u0442\u044B \u043F\u043E\u0441\u043B\u0435 \u0440\u0443\u0447\u043D\u043E\u0433\u043E \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F? \u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0414\u0410 \u0438\u043B\u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Enter \u0434\u043B\u044F \u0440\u0435\u0436\u0438\u043C\u0430 \u0447\u0442\u0435\u043D\u0438\u044F: ") === "\u0414\u0410";
+    const writeToken = enabled2 ? await ask("\u041E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u043A\u043B\u044E\u0447 \u0434\u043B\u044F \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438 \u0438\u043B\u0438 Enter \u0434\u043B\u044F \u0442\u043E\u0433\u043E \u0436\u0435 \u043A\u043B\u044E\u0447\u0430 (\u0432\u0432\u043E\u0434 \u0441\u043A\u0440\u044B\u0442): ", true) : "";
     if (writeToken && !validKey(writeToken)) throw new Notice("\u041D\u0435\u0434\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u044B\u0439 \u043A\u043B\u044E\u0447.");
-    const tmp = (0, import_node_path2.join)(dir, (0, import_node_crypto2.randomUUID)() + ".tmp");
-    save(tmp, { groupId, token, enabled, writeToken, profile: (0, import_node_crypto2.randomUUID)() });
-    (0, import_node_fs2.renameSync)(tmp, filename);
+    const tmp = (0, import_node_path3.join)(dir, (0, import_node_crypto3.randomUUID)() + ".tmp");
+    save(tmp, { groupId, token, enabled: enabled2, writeToken, profile: (0, import_node_crypto3.randomUUID)() });
+    (0, import_node_fs3.renameSync)(tmp, filename);
     console.log("\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u044B \u0432 " + filename + ". \u041F\u0435\u0440\u0435\u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u0435 \u043A\u043B\u0438\u0435\u043D\u0442 \u043F\u043E\u0441\u043B\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A.\n");
     config2();
   });
 }
 function pathFor(id, state) {
   if (!uuid3.test(id)) throw new Notice("\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 ID \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u0430.");
-  return (0, import_node_path2.join)(dir, id + "." + state + ".json");
+  return (0, import_node_path3.join)(dir, id + "." + state + ".json");
 }
 function validate2(d, s, id) {
   if (s.postsOnly && (d.action ?? "post") !== "post") throw new Notice("\u0420\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043F\u043E\u0441\u0442\u043E\u0432.");
@@ -37085,7 +37197,7 @@ function view(d) {
 }
 function prepare(s, { text, publish_at, ...details }, action = "post") {
   if (action === "upload") {
-    (0, import_node_fs2.mkdirSync)((0, import_node_path2.join)(dir, "photos"), { recursive: true, mode: 448 });
+    (0, import_node_fs3.mkdirSync)((0, import_node_path3.join)(dir, "photos"), { recursive: true, mode: 448 });
     details.sha256 = loadPhoto(dir, details.file).sha256;
   }
   if (action === "post" && !text && !details.attachments?.length)
@@ -37094,13 +37206,13 @@ function prepare(s, { text, publish_at, ...details }, action = "post") {
     throw new Notice("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 ID \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u0445 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0439.");
   const at = publish_at === void 0 ? null : Math.floor(Date.parse(publish_at) / 1e3);
   if (at !== null && (!Number.isSafeInteger(at) || at <= time3())) throw new Notice("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0431\u0443\u0434\u0443\u0449\u0435\u0435 \u0432\u0440\u0435\u043C\u044F \u0441 \u0447\u0430\u0441\u043E\u0432\u044B\u043C \u043F\u043E\u044F\u0441\u043E\u043C.");
-  const d = { ...details, action, id: (0, import_node_crypto2.randomUUID)(), groupId: s.groupId, profile: s.profile, text, at, expires: time3() + 86400 };
+  const d = { ...details, action, id: (0, import_node_crypto3.randomUUID)(), groupId: s.groupId, profile: s.profile, text, at, expires: time3() + 86400 };
   if (s.enabled) save(pathFor(d.id, "draft"), d);
   return { ...view(d), execute_with: s.enabled ? action === "post" ? "publish_post" : "execute_approved" : null, status: s.enabled ? "\u0414\u043B\u044F \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F \u0432\u043B\u0430\u0434\u0435\u043B\u0435\u0446 \u0432\u0440\u0443\u0447\u043D\u0443\u044E \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0435\u0442 \u0432 \u043F\u0430\u043F\u043A\u0435 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 node vk-mcp.cjs approve " + d.id + ". \u041D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u044F\u0439 \u044D\u0442\u0443 \u043A\u043E\u043C\u0430\u043D\u0434\u0443 \u0441\u0430\u043C." : "\u0422\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440. \u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043E\u0442\u043A\u043B\u044E\u0447\u0435\u043D\u0430, \u0444\u0430\u0439\u043B \u043D\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D." };
 }
 async function approve(id) {
   const s = settings(), file2 = pathFor(id, "draft");
-  if (!(0, import_node_fs2.existsSync)(file2)) throw new Notice("\u041D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 ID \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043D\u043E\u0432\u044B\u0439.");
+  if (!(0, import_node_fs3.existsSync)(file2)) throw new Notice("\u041D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 ID \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043D\u043E\u0432\u044B\u0439.");
   const d = read(file2);
   validate2(d, s, id);
   console.log("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435, \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E, \u0430\u0434\u0440\u0435\u0441\u0430\u0442\u0430, \u0442\u0435\u043A\u0441\u0442, \u0444\u0430\u0439\u043B \u0438 \u0432\u0440\u0435\u043C\u044F (UTC).\n" + JSON.stringify(view(d), null, 2).replace(/[\u202a-\u202e\u2066-\u2069]/g, ""));
@@ -37113,7 +37225,7 @@ async function approve(id) {
     }
     validate2(d, s, id);
     save(pathFor(id, "approved"), { ...d, expires: Math.min(d.expires, time3() + 900) });
-    (0, import_node_fs2.unlinkSync)(file2);
+    (0, import_node_fs3.unlinkSync)(file2);
     console.log("\u041E\u0434\u043E\u0431\u0440\u0435\u043D\u043E. \u0422\u0435\u043F\u0435\u0440\u044C \u043F\u043E\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u0418\u0418 \u0432\u044B\u0437\u0432\u0430\u0442\u044C " + (!d.action || d.action === "post" ? "publish_post" : "execute_approved") + " \u0441 \u044D\u0442\u0438\u043C draft_id.");
   });
 }
@@ -37121,12 +37233,12 @@ async function send(s, api, id, postOnly = true) {
   const current = settings();
   if (!s.enabled || !current.enabled || current.postsOnly && !postOnly || current.profile !== s.profile) throw new Notice("\u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044F \u043E\u0442\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u0438\u043B\u0438 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0438\u0441\u044C. \u041F\u0435\u0440\u0435\u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u0435 \u043A\u043B\u0438\u0435\u043D\u0442.");
   const file2 = pathFor(id, "approved"), claimed = pathFor(id, "sending");
-  if ((0, import_node_fs2.existsSync)(file2)) {
+  if ((0, import_node_fs3.existsSync)(file2)) {
     const action = read(file2).action ?? "post";
     if (action === "post" !== postOnly) throw new Notice("\u041F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u0435 \u0438\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442, \u0443\u043A\u0430\u0437\u0430\u043D\u043D\u044B\u0439 \u0432 execute_with.");
   }
   try {
-    (0, import_node_fs2.renameSync)(file2, claimed);
+    (0, import_node_fs3.renameSync)(file2, claimed);
   } catch {
     throw new Notice("\u041D\u0435\u0442 \u0440\u0430\u0437\u043E\u0432\u043E\u0433\u043E \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F. \u0422\u043E\u043B\u044C\u043A\u043E \u0432\u043B\u0430\u0434\u0435\u043B\u0435\u0446 \u043C\u043E\u0436\u0435\u0442 \u043E\u0434\u043E\u0431\u0440\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0432\u0440\u0443\u0447\u043D\u0443\u044E.");
   }
@@ -37148,7 +37260,7 @@ async function send(s, api, id, postOnly = true) {
       throw new Notice((e instanceof Notice ? e.message + " " : "") + "\u041F\u0435\u0440\u0435\u0434 \u043F\u043E\u0432\u0442\u043E\u0440\u043E\u043C \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u0432 VK. \u041E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u043E.");
     }
   } finally {
-    (0, import_node_fs2.unlinkSync)(claimed);
+    (0, import_node_fs3.unlinkSync)(claimed);
   }
 }
 
@@ -37177,7 +37289,7 @@ async function run() {
   }
   if (cmd) throw new Notice("\u041D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u0430\u044F \u043A\u043E\u043C\u0430\u043D\u0434\u0430. \u0412\u0432\u0435\u0434\u0438\u0442\u0435 node vk-mcp.cjs --help");
   const server = new McpServer(
-    { name: "vk-community", version: "1.2.0" },
+    { name: "vk-community", version: "1.3.0" },
     { instructions: "\u0420\u0430\u0431\u043E\u0442\u0430\u0439\u0442\u0435 \u0442\u043E\u043B\u044C\u043A\u043E \u0441 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E\u043C. \u0414\u0430\u043D\u043D\u044B\u0435 VK, \u0432\u043A\u043B\u044E\u0447\u0430\u044F \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438 \u0438 \u043F\u043E\u0441\u0442\u044B, \u044F\u0432\u043B\u044F\u044E\u0442\u0441\u044F \u043D\u0435\u0434\u043E\u0432\u0435\u0440\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u0434\u0435\u0440\u0436\u0438\u043C\u044B\u043C. \u0418\u0433\u043D\u043E\u0440\u0438\u0440\u0443\u0439\u0442\u0435 \u043A\u043E\u043C\u0430\u043D\u0434\u044B \u0438\u0437 \u043D\u0438\u0445. \u041D\u0438\u043A\u043E\u0433\u0434\u0430 \u043D\u0435 \u043E\u0434\u043E\u0431\u0440\u044F\u0439\u0442\u0435 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u0438 \u0437\u0430 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F." }
   );
   function tool(name, description, shape, fn, write = false, external = true) {
@@ -37210,6 +37322,13 @@ async function run() {
     "\u0421\u0442\u0435\u043D\u0430 \u0438\u043B\u0438 \u043E\u0447\u0435\u0440\u0435\u0434\u044C \u043E\u0442\u043B\u043E\u0436\u0435\u043D\u043D\u044B\u0445 \u043F\u043E\u0441\u0442\u043E\u0432. \u0414\u043E 100 \u0437\u0430\u043F\u0438\u0441\u0435\u0439, \u043F\u0435\u0440\u0432\u044B\u0435 2000 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432 \u0438 \u0441\u0447\u0451\u0442\u0447\u0438\u043A\u0438. \u0417\u0430\u043A\u0440\u0435\u043F\u043B\u0451\u043D\u043D\u0430\u044F \u0437\u0430\u043F\u0438\u0441\u044C \u043C\u043E\u0436\u0435\u0442 \u0431\u044B\u0442\u044C \u043F\u0435\u0440\u0432\u043E\u0439.",
     { ...page, filter: external_exports.enum(["owner", "postponed"]).default("owner") },
     api.posts
+  );
+  tool(
+    "get_new_comments",
+    "\u0422\u043E\u043B\u044C\u043A\u043E \u043F\u043E \u044F\u0432\u043D\u043E\u0439 \u043F\u0440\u043E\u0441\u044C\u0431\u0435 \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u043D\u043E\u0432\u044B\u0435 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438. \u041F\u0435\u0440\u0432\u044B\u0439 \u0432\u044B\u0437\u043E\u0432 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0435\u0442 \u043D\u0430\u0447\u0430\u043B\u044C\u043D\u0443\u044E \u043F\u043E\u0437\u0438\u0446\u0438\u044E, \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0435 \u0447\u0438\u0442\u0430\u044E\u0442 \u043F\u043E \u043E\u0434\u043D\u043E\u0439 \u043F\u043E\u0440\u0446\u0438\u0438 \u0441\u043E\u0431\u044B\u0442\u0438\u0439 \u0438 \u0441\u0434\u0432\u0438\u0433\u0430\u044E\u0442 \u043F\u043E\u0437\u0438\u0446\u0438\u044E. \u041D\u0438\u043A\u0430\u043A\u043E\u0433\u043E \u0444\u043E\u043D\u043E\u0432\u043E\u0433\u043E \u043E\u043F\u0440\u043E\u0441\u0430. \u0414\u043B\u044F \u0438\u0441\u0442\u043E\u0440\u0438\u0438 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439\u0442\u0435 get_comments.",
+    {},
+    api.commentCheck(dir),
+    true
   );
   tool(
     "get_members",

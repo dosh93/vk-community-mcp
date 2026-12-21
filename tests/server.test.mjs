@@ -33,7 +33,7 @@ async function start(t,enabled=false,token='read-test') {
 }
 test('stdio, pagination, missing metrics, comments, read-only by default',async t=>{
   const {tools,get,call,record}=await start(t);
-  assert.equal(tools.length,9);
+  assert.equal(tools.length,10);
   assert.ok(!tools.includes('publish_post'));
   assert.equal((await get('get_community')).members,234);
   assert.equal((await get('get_posts',{offset:1,count:1})).items[0].id,2);
@@ -106,7 +106,7 @@ test('Отказ VK в статистике не превращается в н�
 });
 test('Правка, защита от устаревшей версии и ответ от имени группы',async t=>{
   const {tools,get,call,record,approve}=await start(t,true);
-  assert.equal(tools.length,14);
+  assert.equal(tools.length,15);
   const draft=async (tool,args)=>{
     const {draft_id}=await get(tool,args);
     assert.ok((await call('execute_approved',{draft_id})).isError);
@@ -194,4 +194,55 @@ test('Ключ стены проверяется отдельно. Права н
     assert.ok(!config().enabled);
     assert.equal(config().wallReadToken,'service-test');
   } finally {await client.close();}
+});
+test('VK 1051: счётчики только своего поста, без подмены текста, периода и прав. VK 15 не означает пустую очередь',async t=>{
+  const {call,get,record}=await start(t,true,'limited-profile');
+  const data=await get('get_post_stats',{post_id:4});
+  assert.equal(data.source,'wall.get');
+  assert.equal(data.range,'current_counters_only');
+  assert.equal(data.post.views,2);
+  assert.equal(data.post.comments,0);
+  assert.equal(data.post.likes,null);
+  assert.match(data.warning,/1051/);
+  for(const post_id of [5,99]){
+    const miss=await call('get_post_stats',{post_id});
+    assert.ok(miss.isError);
+    assert.match(miss.content[0].text,/выборке/);
+  }
+  assert.ok((await call('get_post_stats',{post_id:4,from:'2025-01-01',to:'2025-01-01'})).isError);
+  const c=await call('get_comments',{post_id:1});
+  assert.ok(c.isError);
+  assert.match(c.content[0].text,/1051.*Счётчик на стене: 2.*wall-123_1/);
+  const q=await call('get_posts',{filter:'postponed'});
+  assert.ok(q.isError);
+  assert.match(q.content[0].text,/VK 15.*очереди.*club123/);
+  assert.ok((await call('edit_post',{post_id:4,text:'Тест'})).isError);
+  assert.ok(!existsSync(record));
+});
+test('Новые комментарии только по команде. Позиция сохраняется, запрос один, события других групп исключены',async t=>{
+  const {get,call,record,dir}=await start(t);
+  const cursor=join(dir,'comments-123.json');
+  assert.ok(!existsSync(record));
+  assert.equal((await get('get_new_comments')).status,'initialized');
+  const log=()=>readFileSync(record,'utf8').trim().split('\n').map(x=>JSON.parse(x));
+  assert.deepEqual(log(),[{settings:true},{server:true}]);
+  const result=await get('get_new_comments');
+  assert.deepEqual(result.items,[{post_id:4,comment_id:8,text:'Привет!',truncated:false,url:'https://vk.com/wall-123_4?reply=8'}]);
+  assert.equal(result.count,1);
+  assert.deepEqual(JSON.parse(readFileSync(cursor,'utf8')),{profile:'test',ts:'12'});
+  assert.equal((await get('get_new_comments')).status,'gap');
+  assert.ok((await call('get_new_comments')).isError);
+  assert.equal(JSON.parse(readFileSync(cursor,'utf8')).ts,'22');
+  assert.deepEqual(log().filter(v=>v.check),[{check:'11'},{check:'12'},{check:'22'}]);
+});
+test('Выключенные события и посторонний адрес не запускают опрос',async t=>{
+  const off=await start(t,false,'off');
+  assert.ok((await off.call('get_new_comments')).isError);
+  assert.ok(!existsSync(join(off.dir,'comments-123.json')));
+  const unsafe=await start(t,false,'unsafe');
+  await unsafe.get('get_new_comments');
+  const result=await unsafe.call('get_new_comments');
+  assert.ok(result.isError);
+  assert.ok(!JSON.stringify(result).includes('lp-secret'));
+  assert.ok(!readFileSync(unsafe.record,'utf8').includes('check'));
 });

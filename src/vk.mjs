@@ -1,4 +1,5 @@
-import {analytics,getWallPost} from './analytics.mjs';
+import {analytics,getWallPost,recentPost} from './analytics.mjs';
+import {commentCheck} from './events.mjs';
 import {upload} from './photos.mjs';
 import {Notice} from './notice.mjs';
 export {Notice};
@@ -17,7 +18,8 @@ function editable(post,ownerId) {
 }
 
 const wallReads=new Set(['wall.get','wall.getById','wall.getComments']);
-export function createApi({token, groupId, writeToken, wallReadToken}, request = fetch) {
+export function createApi(settings, request = fetch) {
+  const {token,groupId,writeToken,wallReadToken}=settings;
   let queue = Promise.resolve();
   function call(method, params, key = wallReads.has(method) ? (wallReadToken || token) : token) {
     // Limit requests per process. Never retry a write, even on transport errors.
@@ -38,13 +40,16 @@ export function createApi({token, groupId, writeToken, wallReadToken}, request =
       if (result?.error) {
         const code = Number(result.error.error_code);
         const reason = ({5:'Проверьте срок действия ключа.',6:'Слишком много запросов.',
-          7:'Недостаточно прав у приложения или ключа.',15:'Проверьте права пользователя и приложения.',
+          7:'Недостаточно прав у приложения или ключа.',15:method==='wall.get' && params.filter==='postponed' ?
+            'VK не дал доступ к очереди. Проверьте раздел отложенных записей в сообществе https://vk.com/club'+groupId+'. Не отправляйте запись повторно без проверки.' :
+            'Проверьте права пользователя и приложения.',
+          1051:'Метод недоступен для текущего типа профиля VK.',
           27:wallReads.has(method) ?
             'VK не поддерживает чтение стены с ключом сообщества. Добавьте отдельный сервисный или пользовательский ключ через node vk-mcp.cjs wall-key.' :
             'VK отклонил авторизацию сообщества для этого метода. Проверьте тип ключа.',28:'Проверьте ключ приложения.',
           100:'Проверьте параметры запроса.',203:'Нет доступа к сообществу.',
           214:'Нет прав на публикацию.'})[code] || 'Проверьте тип ключа и права в VK.';
-        throw new Notice(method + ' • ошибка VK ' + code + '. ' + reason);
+        throw Object.assign(new Notice(method + ' • ошибка VK ' + code + '. ' + reason),{vkCode:code});
       }
       if (result?.response == null) throw new Notice('Неожиданный ответ VK.');
       return result.response;
@@ -56,6 +61,7 @@ export function createApi({token, groupId, writeToken, wallReadToken}, request =
   const owner_id = -groupId;
   return {
     ...analytics(call,owner_id),
+    commentCheck:dir=>commentCheck(dir,settings,call,request),
     async members({count,offset,sort}) {
       const r=await call('groups.getMembers',{group_id:groupId,count,offset,sort,fields:'domain'});
       return {total:r.count,offset,items:r.items.map(u=>typeof u==='number' ? {id:u} :
@@ -78,7 +84,16 @@ export function createApi({token, groupId, writeToken, wallReadToken}, request =
       }))};
     },
     async comments({post_id,count=20,offset=0}) {
-      const r = await call('wall.getComments',{owner_id,post_id,count,offset,sort:'desc'});
+      let r;
+      try {
+        r=await call('wall.getComments',{owner_id,post_id,count,offset,sort:'desc'});
+      } catch(e) {
+        if(e.vkCode!==1051) throw e;
+        const post=await recentPost(call,owner_id,post_id).catch(()=>undefined);
+        const n=post?.comments?.count;
+        const hint=Number.isSafeInteger(n) ? ' Счётчик на стене: '+n+'.' : '';
+        throw new Notice(e.message+hint+' Тексты комментариев недоступны через API. Откройте https://vk.com/wall'+owner_id+'_'+post_id);
+      }
       return {total:r.count,offset,items:r.items.map(c=>({
         id:c.id,date:new Date(c.date*1000).toISOString(),text:(c.text ?? '').slice(0,2000)
       }))};
