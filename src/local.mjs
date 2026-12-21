@@ -19,9 +19,36 @@ const time = ()=>Math.floor(Date.now()/1000);
 export function settings() {
   let s;
   try {s = read(filename);} catch {throw new Notice('Запустите node vk-mcp.cjs setup в распакованной папке.');}
-  if (!validId(s.groupId) || !validKey(s.token) || (s.writeToken && !validKey(s.writeToken)))
+  if (!validId(s.groupId) || !validKey(s.token) || (s.writeToken && !validKey(s.writeToken)) || (s.wallReadToken && !validKey(s.wallReadToken)))
     throw new Notice('Проверьте настройки. Повторите setup.');
   return {...s,enabled:s.enabled===true};
+}
+function updateSettings(s,patch) {
+  const current=settings();
+  if(current.profile!==s.profile || current.groupId!==s.groupId)
+    throw new Notice('Настройки изменились. Повторите команду.');
+  const tmp=join(dir,randomUUID()+'.tmp');
+  save(tmp,{...current,...patch,profile:randomUUID()});
+  renameSync(tmp,filename);
+}
+export function postsMode(s,requestedId,enabled) {
+  if(String(s.groupId)!==requestedId)
+    throw new Notice('Укажите числовой ID настроенного сообщества без минуса.');
+  updateSettings(s,{enabled,postsOnly:enabled});
+  console.log('Сообщество',s.groupId,enabled?'• разрешены только посты с ручным одобрением.':'• режим чтения.');
+  console.log('Ничего не отправлено. Перезапустите клиент MCP.');
+}
+export async function connectWall(s,createApi) {
+  await prompt(async ask=>{
+    console.log('Проверка чтения стены сообщества '+s.groupId+'. Основной ключ и режим отправки сохранятся.');
+    const wallReadToken=await ask('Вставьте сервисный или пользовательский ключ VK для чтения стены (ввод скрыт): ',true);
+    if(!validKey(wallReadToken)) throw new Notice('Некорректный ключ. Настройки не изменены.');
+    const r=await createApi({...s,wallReadToken}).posts({count:1});
+    if(!Number.isSafeInteger(r.total) || r.total<0) throw new Notice('VK не подтвердил доступ к стене.');
+    updateSettings(s,{wallReadToken});
+    console.log('Чтение стены работает. Записей от сообщества:',r.total);
+    console.log('Ключ сохранён локально. Перезапустите Codex.');
+  });
 }
 export function config() {
   const cmd = process.execPath, server = resolve(process.argv[1]);
@@ -67,6 +94,7 @@ function pathFor(id,state) {
   return join(dir,id+'.'+state+'.json');
 }
 function validate(d,s,id) {
+  if(s.postsOnly && (d.action??'post')!=='post') throw new Notice('Разрешена только отправка постов.');
   if (d.id!==id || d.groupId!==s.groupId || d.profile!==s.profile || !s.enabled)
     throw new Notice('Проверьте настройки публикации и ID сообщества.');
   if (d.expires<=time()) throw new Notice('Срок действия истёк. Создайте новый черновик.');
@@ -111,7 +139,8 @@ export async function approve(id) {
   });
 }
 export async function send(s,api,id,postOnly=true) {
-  if (!s.enabled || settings().profile!==s.profile) throw new Notice('Публикация отключена или настройки изменились. Перезапустите клиент.');
+  const current=settings();
+  if (!s.enabled || !current.enabled || (current.postsOnly && !postOnly) || current.profile!==s.profile) throw new Notice('Публикация отключена или настройки изменились. Перезапустите клиент.');
   const file=pathFor(id,'approved'), claimed=pathFor(id,'sending');
   if(existsSync(file)) {
     const action=read(file).action??'post';

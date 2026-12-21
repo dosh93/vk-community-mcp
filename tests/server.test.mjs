@@ -29,7 +29,7 @@ async function start(t,enabled=false,token='read-test') {
     return JSON.parse(res.content[0].text);
   };
   const approve=(id,yes)=>spawnSync(process.execPath,[file,'approve',id],{env,input:yes+'\n',encoding:'utf8'});
-  return {dir,call,get,approve,record,tools:(await client.listTools()).tools.map(x=>x.name)};
+  return {env,dir,call,get,approve,record,tools:(await client.listTools()).tools.map(x=>x.name)};
 }
 test('stdio, pagination, missing metrics, comments, read-only by default',async t=>{
   const {tools,get,call,record}=await start(t);
@@ -148,4 +148,49 @@ test('Фото, защита от подмены файла и отложенн�
   const sent=JSON.parse(readFileSync(record,'utf8').trim().split('\n').at(-1));
   assert.equal(sent.attachments,result.attachment);
   assert.ok(!('message' in sent) || sent.message==='');
+});
+test('Ключ стены проверяется отдельно. Права на посты не включают остальные действия',async t=>{
+  const {env,dir,call,record}=await start(t,false,'group-only');
+  const cli=(args,input='')=>spawnSync(process.execPath,['--import',mock,file,...args],{env,input,encoding:'utf8'});
+  const config=()=>JSON.parse(readFileSync(join(dir,'settings.json'),'utf8'));
+  const r=await call('get_posts');
+  assert.match(r.content[0].text,/27.*wall-key/);
+  assert.notEqual(cli(['posts-on','321']).status,0);
+  assert.equal(config().enabled,false);
+  assert.equal(cli(['posts-on','123']).status,0);
+  const failed=cli(['wall-key'],'group-only\n');
+  assert.notEqual(failed.status,0);
+  assert.ok(!config().wallReadToken);
+  const success=cli(['wall-key'],'service-test\n');
+  assert.equal(success.status,0,success.stderr);
+  assert.ok(!(success.stdout+success.stderr).includes('service-test'));
+  assert.equal(config().wallReadToken,'service-test');
+  assert.equal(config().token,'group-only');
+  assert.equal(config().writeToken,'write-test');
+  assert.ok(config().enabled && config().postsOnly);
+  const client=await connect({command:process.execPath,args:['--import',mock,file],env});
+  try {
+    const tools=(await client.listTools()).tools.map(t=>t.name);
+    assert.ok(tools.includes('publish_post'));
+    for(const n of ['reply_comment','upload_photo','edit_post','execute_approved']) assert.ok(!tools.includes(n));
+    const query=async(name,args={})=>{
+      const r=await client.callTool({name,arguments:args});
+      assert.ok(!r.isError,r.content[0].text);
+      return JSON.parse(r.content[0].text);
+    };
+    assert.equal((await query('get_posts')).total,2);
+    assert.equal((await query('get_comments',{post_id:1})).total,1);
+    assert.equal((await query('get_post_stats',{post_id:1})).source,'wall.getById');
+    assert.equal((await query('get_statistics',{mode:'community'})).statistics.owner.reach.all,125);
+    const {draft_id}=await query('prepare_post',{text:'Только черновик'});
+    const send=()=>client.callTool({name:'publish_post',arguments:{draft_id}});
+    assert.ok((await send()).isError);
+    assert.ok(!existsSync(record));
+    assert.equal(cli(['approve',draft_id],'ДА\n').status,0);
+    assert.equal((await query('publish_post',{draft_id})).post_id,456);
+    assert.ok((await send()).isError);
+    assert.equal(cli(['read-only','123']).status,0);
+    assert.ok(!config().enabled);
+    assert.equal(config().wallReadToken,'service-test');
+  } finally {await client.close();}
 });

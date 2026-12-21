@@ -16,9 +16,10 @@ function editable(post,ownerId) {
   return {original:post.text??'',attachments,edited:post.edited??null};
 }
 
-export function createApi({token, groupId, writeToken}, request = fetch) {
+const wallReads=new Set(['wall.get','wall.getById','wall.getComments']);
+export function createApi({token, groupId, writeToken, wallReadToken}, request = fetch) {
   let queue = Promise.resolve();
-  function call(method, params, key = token) {
+  function call(method, params, key = wallReads.has(method) ? (wallReadToken || token) : token) {
     // Limit requests per process. Never retry a write, even on transport errors.
     const action = queue.then(async () => {
       let result;
@@ -38,7 +39,9 @@ export function createApi({token, groupId, writeToken}, request = fetch) {
         const code = Number(result.error.error_code);
         const reason = ({5:'Проверьте срок действия ключа.',6:'Слишком много запросов.',
           7:'Недостаточно прав у приложения или ключа.',15:'Проверьте права пользователя и приложения.',
-          27:'Проверьте ключ сообщества.',28:'Проверьте ключ приложения.',
+          27:wallReads.has(method) ?
+            'VK не поддерживает чтение стены с ключом сообщества. Добавьте отдельный сервисный или пользовательский ключ через node vk-mcp.cjs wall-key.' :
+            'VK отклонил авторизацию сообщества для этого метода. Проверьте тип ключа.',28:'Проверьте ключ приложения.',
           100:'Проверьте параметры запроса.',203:'Нет доступа к сообществу.',
           214:'Нет прав на публикацию.'})[code] || 'Проверьте тип ключа и права в VK.';
         throw new Notice(method + ' • ошибка VK ' + code + '. ' + reason);

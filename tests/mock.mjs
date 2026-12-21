@@ -15,6 +15,10 @@ globalThis.fetch = async (url,{body,method,redirect})=>{
   const key=p.access_token;
   delete p.access_token;
   if (key==='bad-key') return fail(5);
+  const readingWall=['wall.get','wall.getComments','wall.getById'].includes(m);
+  if(readingWall && key==='group-only') return fail(27);
+  if(!readingWall && key==='service-test') return fail(28);
+  if(m.startsWith('partnerStats.') && key==='group-only' && p.content_ids) return fail(15);
   if (m==='groups.getById' && p.group_ids==='123') return json({groups:[{id:123,name:'Тест',members_count:234}]});
   if (m==='groups.getMembers' && p.group_id==='123' && p.fields==='domain') return json({count:234,items:[{id:456,first_name:'Иван',domain:'example',contacts:'private'}]});
   if (m==='wall.getById' && p.posts==='-123_1') return json({items:[{
