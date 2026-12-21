@@ -1,0 +1,13 @@
+node_modules/
+.env*
+*.local
+*.log
+.vk-community-mcp/
+settings.json
+*.draft.json
+*.approved.json
+*.sending.json
+*.tmp
+.DS_Store
+.vscode/
+.idea/
