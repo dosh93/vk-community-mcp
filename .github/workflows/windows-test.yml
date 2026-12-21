@@ -1,0 +1,27 @@
+name: Windows MCP smoke test
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check portable install on Windows with no VK credentials
+        shell: pwsh
+        run: |
+          node -p "process.platform + ' ' + process.version"
+          if (Test-Path node_modules) { throw 'Expected a clean checkout' }
+          $dir = Join-Path $env:RUNNER_TEMP 'Тест MCP с пробелами'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item -Path vk-mcp.cjs,verify.mjs,tests -Destination $dir -Recurse
+          Set-Location $dir
+          node vk-mcp.cjs config
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node verify.mjs
