@@ -129,7 +129,9 @@ export async function approve(id) {
   validate(d,s,id);
   console.log('Проверьте действие, сообщество, адресата, текст, файл и время (UTC).\n'+JSON.stringify(view(d),null,2).replace(/[\u202a-\u202e\u2066-\u2069]/g,''));
   await prompt(async ask=>{
-    if (await ask('Чтобы разрешить одну отправку в течение 15 минут, введите ДА: ')!=='ДА') {
+    console.log('Для одного отправления в течение 15 минут введите «да» в любом регистре и нажмите Enter. Пустой ввод отменит действие.');
+    const answer=await ask('> ');
+    if (answer.toUpperCase()!=='ДА') {
       console.log('Одобрение отменено.'); return;
     }
     validate(d,s,id);

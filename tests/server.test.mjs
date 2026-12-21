@@ -63,7 +63,8 @@ test('manual approval, single use, scheduled and immediate posts',async t=>{
   assert.match(approve(draft_id,'нет').stdout,/отменено/);
   assert.ok((await call('publish_post',{draft_id})).isError);
   assert.ok(!existsSync(record));
-  assert.match(approve(draft_id,'ДА').stdout,/Одобрено/);
+  assert.match(approve(draft_id,'').stdout,/отменено/);
+  assert.match(approve(draft_id,'да').stdout,/Одобрено/);
   assert.ok((await call('publish_post',{draft_id,text:'другой текст'})).isError);
   const responses=await Promise.all([call('publish_post',{draft_id}),call('publish_post',{draft_id})]);
   assert.equal(responses.filter(x=>x.isError).length,1);
