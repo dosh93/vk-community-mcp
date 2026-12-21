@@ -1,4 +1,20 @@
-export class Notice extends Error {}
+import {analytics,getWallPost} from './analytics.mjs';
+import {upload} from './photos.mjs';
+import {Notice} from './notice.mjs';
+export {Notice};
+
+function editable(post,ownerId) {
+  if(post.from_id!==ownerId || post.copy_history?.length || post.donut?.is_donut || post.marked_as_ads ||
+    post.post_type && post.post_type!=='post' || post.date>Date.now()/1000 || post.geo || post.signer_id)
+    throw new Notice('Редактируются только обычные опубликованные записи от имени сообщества.');
+  const attachments=(post.attachments??[]).map(a=>{
+    const item=a[a.type];
+    if(!['photo','video'].includes(a.type) || !Number.isSafeInteger(item?.owner_id) || !Number.isSafeInteger(item?.id))
+      throw new Notice('У записи есть вложения, которые сервер не может безопасно сохранить. Измените её в VK.');
+    return a.type+item.owner_id+'_'+item.id;
+  });
+  return {original:post.text??'',attachments,edited:post.edited??null};
+}
 
 export function createApi({token, groupId, writeToken}, request = fetch) {
   let queue = Promise.resolve();
@@ -36,14 +52,20 @@ export function createApi({token, groupId, writeToken}, request = fetch) {
   }
   const owner_id = -groupId;
   return {
+    ...analytics(call,owner_id),
+    async members({count,offset,sort}) {
+      const r=await call('groups.getMembers',{group_id:groupId,count,offset,sort,fields:'domain'});
+      return {total:r.count,offset,items:r.items.map(u=>typeof u==='number' ? {id:u} :
+        {id:u.id,first_name:u.first_name,last_name:u.last_name,domain:u.domain})};
+    },
     async community() {
       const r = await call('groups.getById',{group_ids:groupId,fields:'members_count'});
       const group = (r.groups ?? r)[0];
       if (group?.id !== groupId) throw new Notice('Сообщество не найдено. Проверьте ID и доступ.');
       return {id:group.id,name:group.name,screen_name:group.screen_name,members:group.members_count ?? null};
     },
-    async posts({count=20,offset=0}) {
-      const r = await call('wall.get',{owner_id,count,offset,filter:'owner'});
+    async posts({count=20,offset=0,filter='owner'}) {
+      const r = await call('wall.get',{owner_id,count,offset,filter});
       return {total:r.count,offset,items:r.items.map(p=>({
         id:p.id,url:'https://vk.com/wall'+owner_id+'_'+p.id,
         date:new Date(p.date*1000).toISOString(),pinned:!!p.is_pinned,
@@ -58,8 +80,29 @@ export function createApi({token, groupId, writeToken}, request = fetch) {
         id:c.id,date:new Date(c.date*1000).toISOString(),text:(c.text ?? '').slice(0,2000)
       }))};
     },
-    async publish({id,text,at}) {
-      const r = await call('wall.post',{owner_id,from_group:1,message:text,guid:id,
+    async editSnapshot(post_id) {
+      return editable(await getWallPost(call,owner_id,post_id),owner_id);
+    },
+    async edit({post_id,text,before}) {
+      const current=editable(await getWallPost(call,owner_id,post_id),owner_id);
+      if(JSON.stringify(current)!==JSON.stringify(before))
+        throw new Notice('После создания черновика запись изменилась. Подготовьте правку заново.');
+      const r=await call('wall.edit',{owner_id,post_id,message:text,
+        ...(current.attachments.length?{attachments:current.attachments.join(',')}:{})},writeToken||token);
+      if(r?.post_id!==post_id && r!==1 && r!==post_id) throw new Notice('VK не подтвердил изменение записи.');
+      return {post_id,edited:true,url:'https://vk.com/wall'+owner_id+'_'+post_id};
+    },
+    async reply({id,text,post_id,comment_id}) {
+      const r=await call('wall.createComment',{owner_id,post_id,from_group:groupId,
+        reply_to_comment:comment_id,message:text,guid:id},writeToken||token);
+      const cid=r?.comment_id??r;
+      if(!Number.isSafeInteger(cid)||cid<=0) throw new Notice('VK не подтвердил отправку комментария.');
+      return {post_id,comment_id:cid,url:'https://vk.com/wall'+owner_id+'_'+post_id+'?reply='+cid};
+    },
+    uploadPhoto:photo=>upload(call,request,writeToken||token,groupId,photo),
+    async publish({id,text,at,attachments}) {
+      const r = await call('wall.post',{owner_id,from_group:1,message:text??"",guid:id,
+        ...(attachments?.length?{attachments:attachments.join(',')}:{}),
         ...(at ? {publish_date:at} : {})},writeToken || token);
       if (!Number.isSafeInteger(r?.post_id)) throw new Notice('VK не вернул ID записи.');
       return {post_id:r.post_id,scheduled:!!at,group_id:groupId,

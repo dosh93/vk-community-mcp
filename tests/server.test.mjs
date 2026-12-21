@@ -5,9 +5,14 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
-import {Client} from '@modelcontextprotocol/sdk/client/index.js';
-import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
-
+async function connect(options) {
+  if(process.env.VK_TEST_PORTABLE==='1') return (await import('./portable.mjs')).connect(options);
+  const {Client}=await import('@modelcontextprotocol/sdk/client/index.js');
+  const {StdioClientTransport}=await import('@modelcontextprotocol/sdk/client/stdio.js');
+  const client=new Client({name:'vk-test',version:'1'});
+  await client.connect(new StdioClientTransport(options));
+  return client;
+}
 const file=resolve('vk-mcp.cjs'), mock=pathToFileURL(resolve('tests/mock.mjs')).href;
 async function start(t,enabled=false,token='read-test') {
   const home=mkdtempSync(join(tmpdir(),'vk-test-'));
@@ -15,9 +20,8 @@ async function start(t,enabled=false,token='read-test') {
   const env={HOME:home,USERPROFILE:home,TEST_RECORD:record};
   mkdirSync(dir);
   writeFileSync(join(dir,'settings.json'),JSON.stringify({groupId:123,profile:'test',enabled,token,writeToken:'write-test'}));
-  const client=new Client({name:'vk-test',version:'1'});
+  const client=await connect({command:process.execPath,args:['--import',mock,file],env});
   t.after(async()=>{await client.close();rmSync(home,{recursive:true,force:true});});
-  await client.connect(new StdioClientTransport({command:process.execPath,args:['--import',mock,file],env}));
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const get=async(...args)=>{
     const res=await call(...args);
@@ -25,11 +29,11 @@ async function start(t,enabled=false,token='read-test') {
     return JSON.parse(res.content[0].text);
   };
   const approve=(id,yes)=>spawnSync(process.execPath,[file,'approve',id],{env,input:yes+'\n',encoding:'utf8'});
-  return {call,get,approve,record,tools:(await client.listTools()).tools.map(x=>x.name)};
+  return {dir,call,get,approve,record,tools:(await client.listTools()).tools.map(x=>x.name)};
 }
 test('stdio, pagination, missing metrics, comments, read-only by default',async t=>{
   const {tools,get,call,record}=await start(t);
-  assert.equal(tools.length,5);
+  assert.equal(tools.length,9);
   assert.ok(!tools.includes('publish_post'));
   assert.equal((await get('get_community')).members,234);
   assert.equal((await get('get_posts',{offset:1,count:1})).items[0].id,2);
@@ -70,4 +74,78 @@ test('manual approval, single use, scheduled and immediate posts',async t=>{
   assert.equal(approve(next.draft_id,'ДА').status,0);
   assert.equal((await get('publish_post',{draft_id:next.draft_id})).url,'https://vk.com/wall-123_456');
   assert.equal(readFileSync(record,'utf8').trim().split('\n').length,2);
+});
+test('Участники, охват, подписки, демография, статистика поста и границы дат',async t=>{
+  const {get,call}=await start(t);
+  const range={from:'2025-01-01',to:'2025-01-07'};
+  const members=await get('get_members');
+  assert.equal(members.items[0].id,456);
+  assert.ok(!members.items[0].contacts);
+  const {statistics,range:r}=await get('get_statistics',{mode:'community',...range});
+  assert.equal(statistics.owner.reach.all,125);
+  assert.equal(statistics.owner.views_demographic.age[0].count,10);
+  assert.equal(r.timestamp_from,Date.parse('2024-12-31T21:00:00Z')/1000);
+  assert.equal(r.timestamp_to-r.timestamp_from,604799);
+  const history=await get('get_statistics_history',range);
+  assert.equal(history.items[0].net_subscriptions,5);
+  assert.equal(history.items[1].net_subscriptions,null);
+  assert.equal((await get('get_post_stats',{post_id:1})).post.link_clicks,15);
+  assert.equal((await get('get_post_stats',{post_id:1,...range})).post.bookmarks,2);
+  assert.ok((await call('get_statistics_history',{from:'2025-01-01',to:'2025-03-01'})).isError);
+  assert.ok((await call('get_statistics',{from:'2025-01-01'})).isError);
+});
+test('Отказ VK в статистике не превращается в нулевой охват',async t=>{
+  const {get,call}=await start(t,false,'no-stats');
+  assert.ok((await call('get_statistics',{mode:'community'})).isError);
+  const p=await get('get_post_stats',{post_id:1});
+  assert.equal(p.source,'wall.getById');
+  assert.equal(p.post.likes,3);
+  assert.equal(p.post.reach,undefined);
+  assert.match(p.warning,/15/);
+});
+test('Правка, защита от устаревшей версии и ответ от имени группы',async t=>{
+  const {tools,get,call,record,approve}=await start(t,true);
+  assert.equal(tools.length,14);
+  const draft=async (tool,args)=>{
+    const {draft_id}=await get(tool,args);
+    assert.ok((await call('execute_approved',{draft_id})).isError);
+    assert.equal(approve(draft_id,'ДА').status,0);
+    assert.ok((await call('publish_post',{draft_id})).isError);
+    return {draft_id};
+  };
+  const change={post_id:1,text:'Готово'};
+  const edit=await draft('edit_post',change);
+  assert.ok((await get('execute_approved',edit)).edited);
+  assert.ok((await call('execute_approved',edit)).isError);
+  const stale=await draft('edit_post',change);
+  writeFileSync(record+'.changed','1');
+  assert.match((await call('execute_approved',stale)).content[0].text,/изменилась/);
+  const reply=await draft('reply_comment',{...change,comment_id:3});
+  assert.equal((await get('execute_approved',reply)).comment_id,55);
+  assert.equal(readFileSync(record,'utf8').trim().split('\n').length,2);
+});
+test('Фото, защита от подмены файла и отложенный пост с вложением',async t=>{
+  const {get,call,approve,dir,record}=await start(t,true);
+  mkdirSync(join(dir,'photos'));
+  const name='море.png', path=join(dir,'photos',name);
+  writeFileSync(path,Buffer.from('89504e470d0a1a0a000102','hex'));
+  assert.ok((await call('upload_photo',{file:'../secret.png'})).isError);
+  const draft=async ()=>{
+    const {draft_id}=await get('upload_photo',{file:name});
+    assert.equal(approve(draft_id,'ДА').status,0);
+    return {draft_id};
+  };
+  const stale=await draft();
+  writeFileSync(path,Buffer.from('89504e470d0a1a0a000103','hex'));
+  assert.match((await call('execute_approved',stale)).content[0].text,/изменился/);
+  assert.ok(!existsSync(record));
+  const result=await get('execute_approved',await draft());
+  assert.equal(result.attachment,'photo-123_100');
+  assert.ok(!JSON.stringify(result).includes('not-for-chat'));
+  const {draft_id}=await get('schedule_post',{attachments:[result.attachment],publish_at:new Date(Date.now()+3600000).toISOString()});
+  assert.equal(approve(draft_id,'ДА').status,0);
+  assert.ok((await get('publish_post',{draft_id})).scheduled);
+  const sent=JSON.parse(readFileSync(record,'utf8').trim().split('\n').at(-1));
+  assert.equal(sent.attachments,result.attachment);
+  assert.ok(!('message' in sent) || sent.message==='');
 });

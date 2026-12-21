@@ -409,11 +409,11 @@ var require_codegen = __commonJS({
         const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
         return `${varKind} ${this.name}${rhs};` + _n;
       }
-      optimizeNames(names, constants) {
+      optimizeNames(names, constants2) {
         if (!names[this.name.str])
           return;
         if (this.rhs)
-          this.rhs = optimizeExpr(this.rhs, names, constants);
+          this.rhs = optimizeExpr(this.rhs, names, constants2);
         return this;
       }
       get names() {
@@ -430,10 +430,10 @@ var require_codegen = __commonJS({
       render({ _n }) {
         return `${this.lhs} = ${this.rhs};` + _n;
       }
-      optimizeNames(names, constants) {
+      optimizeNames(names, constants2) {
         if (this.lhs instanceof code_1.Name && !names[this.lhs.str] && !this.sideEffects)
           return;
-        this.rhs = optimizeExpr(this.rhs, names, constants);
+        this.rhs = optimizeExpr(this.rhs, names, constants2);
         return this;
       }
       get names() {
@@ -494,8 +494,8 @@ var require_codegen = __commonJS({
       optimizeNodes() {
         return `${this.code}` ? this : void 0;
       }
-      optimizeNames(names, constants) {
-        this.code = optimizeExpr(this.code, names, constants);
+      optimizeNames(names, constants2) {
+        this.code = optimizeExpr(this.code, names, constants2);
         return this;
       }
       get names() {
@@ -524,12 +524,12 @@ var require_codegen = __commonJS({
         }
         return nodes.length > 0 ? this : void 0;
       }
-      optimizeNames(names, constants) {
+      optimizeNames(names, constants2) {
         const { nodes } = this;
         let i = nodes.length;
         while (i--) {
           const n = nodes[i];
-          if (n.optimizeNames(names, constants))
+          if (n.optimizeNames(names, constants2))
             continue;
           subtractNames(names, n.names);
           nodes.splice(i, 1);
@@ -582,12 +582,12 @@ var require_codegen = __commonJS({
           return void 0;
         return this;
       }
-      optimizeNames(names, constants) {
+      optimizeNames(names, constants2) {
         var _a3;
-        this.else = (_a3 = this.else) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants);
-        if (!(super.optimizeNames(names, constants) || this.else))
+        this.else = (_a3 = this.else) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants2);
+        if (!(super.optimizeNames(names, constants2) || this.else))
           return;
-        this.condition = optimizeExpr(this.condition, names, constants);
+        this.condition = optimizeExpr(this.condition, names, constants2);
         return this;
       }
       get names() {
@@ -610,10 +610,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.iteration})` + super.render(opts);
       }
-      optimizeNames(names, constants) {
-        if (!super.optimizeNames(names, constants))
+      optimizeNames(names, constants2) {
+        if (!super.optimizeNames(names, constants2))
           return;
-        this.iteration = optimizeExpr(this.iteration, names, constants);
+        this.iteration = optimizeExpr(this.iteration, names, constants2);
         return this;
       }
       get names() {
@@ -649,10 +649,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
       }
-      optimizeNames(names, constants) {
-        if (!super.optimizeNames(names, constants))
+      optimizeNames(names, constants2) {
+        if (!super.optimizeNames(names, constants2))
           return;
-        this.iterable = optimizeExpr(this.iterable, names, constants);
+        this.iterable = optimizeExpr(this.iterable, names, constants2);
         return this;
       }
       get names() {
@@ -694,11 +694,11 @@ var require_codegen = __commonJS({
         (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNodes();
         return this;
       }
-      optimizeNames(names, constants) {
+      optimizeNames(names, constants2) {
         var _a3, _b;
-        super.optimizeNames(names, constants);
-        (_a3 = this.catch) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants);
-        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants);
+        super.optimizeNames(names, constants2);
+        (_a3 = this.catch) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants2);
+        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants2);
         return this;
       }
       get names() {
@@ -999,7 +999,7 @@ var require_codegen = __commonJS({
     function addExprNames(names, from) {
       return from instanceof code_1._CodeOrName ? addNames(names, from.names) : names;
     }
-    function optimizeExpr(expr, names, constants) {
+    function optimizeExpr(expr, names, constants2) {
       if (expr instanceof code_1.Name)
         return replaceName(expr);
       if (!canOptimize(expr))
@@ -1014,14 +1014,14 @@ var require_codegen = __commonJS({
         return items;
       }, []));
       function replaceName(n) {
-        const c = constants[n.str];
+        const c = constants2[n.str];
         if (c === void 0 || names[n.str] !== 1)
           return n;
         delete names[n.str];
         return c;
       }
       function canOptimize(e) {
-        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants[c.str] !== void 0);
+        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants2[c.str] !== void 0);
       }
     }
     function subtractNames(names, from) {
@@ -6948,7 +6948,7 @@ var require_formats = __commonJS({
     }
     exports2.fullFormats = {
       // date: http://tools.ietf.org/html/rfc3339#section-5.6
-      date: fmtDef(date5, compareDate),
+      date: fmtDef(date6, compareDate),
       // date-time: http://tools.ietf.org/html/rfc3339#section-5.6
       time: fmtDef(getTime(true), compareTime),
       "date-time": fmtDef(getDateTime(true), compareDateTime),
@@ -7014,14 +7014,14 @@ var require_formats = __commonJS({
     }
     var DATE = /^(\d\d\d\d)-(\d\d)-(\d\d)$/;
     var DAYS = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    function date5(str) {
+    function date6(str) {
       const matches = DATE.exec(str);
       if (!matches)
         return false;
       const year = +matches[1];
       const month = +matches[2];
-      const day = +matches[3];
-      return month >= 1 && month <= 12 && day >= 1 && day <= (month === 2 && isLeapYear(year) ? 29 : DAYS[month]);
+      const day2 = +matches[3];
+      return month >= 1 && month <= 12 && day2 >= 1 && day2 <= (month === 2 && isLeapYear(year) ? 29 : DAYS[month]);
     }
     function compareDate(d1, d2) {
       if (!(d1 && d2))
@@ -7083,7 +7083,7 @@ var require_formats = __commonJS({
       const time4 = getTime(strictTimeZone);
       return function date_time(str) {
         const dateTime = str.split(DATE_TIME_SEPARATOR);
-        return dateTime.length === 2 && date5(dateTime[0]) && time4(dateTime[1]);
+        return dateTime.length === 2 && date6(dateTime[0]) && time4(dateTime[1]);
       };
     }
     function compareDateTime(dt1, dt2) {
@@ -11596,9 +11596,9 @@ function nullish(input2) {
   return input2 === null || input2 === void 0;
 }
 function cleanRegex(source) {
-  const start = source.startsWith("^") ? 1 : 0;
+  const start2 = source.startsWith("^") ? 1 : 0;
   const end = source.endsWith("$") ? source.length - 1 : source.length;
-  return source.slice(start, end);
+  return source.slice(start2, end);
 }
 function floatSafeRemainder2(val, step) {
   const ratio = val / step;
@@ -12069,9 +12069,9 @@ function sizeCaps(defChecks) {
   }
   return caps;
 }
-function attachSchema(issues, start, inst) {
+function attachSchema(issues, start2, inst) {
   var _a3;
-  for (let i = start; i < issues.length; i++) {
+  for (let i = start2; i < issues.length; i++) {
     (_a3 = issues[i]).schema ?? (_a3.schema = inst);
   }
 }
@@ -14256,10 +14256,10 @@ function capSize(inst, size) {
     if (n > cap && !ctx?.skipChecks && ctx?.direction !== "backward") {
       for (const [max, ch] of sizeCaps(inst._zod.def.checks)) {
         if (n > max && ch._zod.def.when(payload)) {
-          const start = payload.issues.length;
+          const start2 = payload.issues.length;
           ch._zod.check(payload);
-          payload.issues[start].continue = false;
-          attachSchema(payload.issues, start, inst);
+          payload.issues[start2].continue = false;
+          attachSchema(payload.issues, start2, inst);
           return payload;
         }
       }
@@ -36654,16 +36654,165 @@ var StdioServerTransport = class {
 };
 
 // src/local.mjs
-var import_node_crypto = require("node:crypto");
+var import_node_crypto2 = require("node:crypto");
 var import_node_os = require("node:os");
-var import_node_path = require("node:path");
-var import_node_fs = require("node:fs");
+var import_node_path2 = require("node:path");
+var import_node_fs2 = require("node:fs");
 var import_promises = require("node:readline/promises");
 var import_node_stream = require("node:stream");
 
-// src/vk.mjs
+// src/photos.mjs
+var import_node_crypto = require("node:crypto");
+var import_node_fs = require("node:fs");
+var import_node_path = require("node:path");
+
+// src/notice.mjs
 var Notice = class extends Error {
 };
+
+// src/photos.mjs
+function loadPhoto(dir2, file2) {
+  if (!/^[\p{L}\p{N}_ -][\p{L}\p{N}_. -]{0,150}\.(png|jpe?g)$/iu.test(file2))
+    throw new Notice("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0442\u043E\u043B\u044C\u043A\u043E \u0438\u043C\u044F JPG \u0438\u043B\u0438 PNG \u0438\u0437 \u043F\u0430\u043F\u043A\u0438 photos.");
+  const root = (0, import_node_path.join)(dir2, "photos"), path = (0, import_node_path.join)(root, file2);
+  let fd;
+  try {
+    if (!(0, import_node_fs.lstatSync)(root).isDirectory() || !(0, import_node_fs.lstatSync)(path).isFile()) throw Error();
+    fd = (0, import_node_fs.openSync)(path, import_node_fs.constants.O_RDONLY | (import_node_fs.constants.O_NOFOLLOW ?? 0));
+    const stat = (0, import_node_fs.fstatSync)(fd);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > 10 * 1024 * 1024) throw Error();
+    const bytes = (0, import_node_fs.readFileSync)(fd);
+    const png = /\.png$/i.test(file2);
+    if (png ? bytes.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a" : bytes.subarray(0, 3).toString("hex") !== "ffd8ff") throw Error();
+    return { bytes, mime: png ? "image/png" : "image/jpeg", sha256: (0, import_node_crypto.createHash)("sha256").update(bytes).digest("hex") };
+  } catch {
+    throw new Notice("\u041D\u0443\u0436\u0435\u043D \u043E\u0431\u044B\u0447\u043D\u044B\u0439 \u0444\u0430\u0439\u043B JPG \u0438\u043B\u0438 PNG \u0434\u043E 10 \u041C\u0438\u0411 \u0432 " + root + ". \u0421\u0441\u044B\u043B\u043A\u0438 \u0437\u0430\u043F\u0440\u0435\u0449\u0435\u043D\u044B.");
+  } finally {
+    if (fd !== void 0) (0, import_node_fs.closeSync)(fd);
+  }
+}
+async function upload(call, request, key, group_id, photo) {
+  const r = await call("photos.getWallUploadServer", { group_id }, key);
+  const url2 = new URL(r.upload_url);
+  if (url2.protocol !== "https:" || url2.username || url2.password || url2.port || !/(^|\.)(vk\.com|vk\.ru|userapi\.com|vkuserphoto\.ru)$/i.test(url2.hostname))
+    throw new Notice("\u0410\u0434\u0440\u0435\u0441 \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0438 \u043D\u0435 \u043F\u0440\u0438\u043D\u0430\u0434\u043B\u0435\u0436\u0438\u0442 \u0440\u0430\u0437\u0440\u0435\u0448\u0451\u043D\u043D\u043E\u043C\u0443 \u0434\u043E\u043C\u0435\u043D\u0443 VK.");
+  const body = new FormData();
+  body.append("photo", new Blob([photo.bytes], { type: photo.mime }), photo.mime === "image/png" ? "photo.png" : "photo.jpg");
+  let result;
+  try {
+    const response = await request(url2.href, { method: "POST", redirect: "error", body, signal: AbortSignal.timeout(3e4) });
+    if (!response.ok) throw Error();
+    result = await response.json();
+    if (!result.hash || !result.server || !result.photo || result.photo === "[]") throw Error();
+  } catch {
+    throw new Notice("\u0421\u0435\u0440\u0432\u0435\u0440 \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0438 VK \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u044E.");
+  }
+  const { hash: hash2, server, photo: payload } = result;
+  const [saved] = await call("photos.saveWallPhoto", { group_id, hash: hash2, server, photo: payload }, key);
+  if (!saved || !Number.isSafeInteger(saved.owner_id) || !Number.isSafeInteger(saved.id))
+    throw new Notice("VK \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B ID \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438.");
+  return { attachment: "photo" + saved.owner_id + "_" + saved.id, group_id, posted: false };
+}
+
+// src/analytics.mjs
+var day = 86400;
+var moscow = 10800;
+var date5 = (ts) => new Date((ts + moscow) * 1e3).toISOString().slice(0, 10);
+var start = (iso) => Date.parse(iso + "T00:00:00+03:00") / 1e3;
+function period({ from, to }, interval) {
+  if (!!from !== !!to) throw new Notice("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043E\u0431\u0435 \u0434\u0430\u0442\u044B from \u0438 to \u0438\u043B\u0438 \u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u0435 \u043E\u0431\u0435.");
+  const now = Math.floor(Date.now() / 1e3);
+  const today = start(date5(now));
+  const first = from ? start(from) : today - 7 * day;
+  const last = to ? start(to) : today - day;
+  if (first > last || last > today || first < 0) throw new Notice("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u043E\u0440\u044F\u0434\u043E\u043A \u0434\u0430\u0442. \u0411\u0443\u0434\u0443\u0449\u0438\u0435 \u0434\u0430\u0442\u044B \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B.");
+  const months = { day: 1, week: 6, month: 12 }[interval] ?? 12;
+  const limit = new Date((first + moscow) * 1e3);
+  const dom = limit.getUTCDate();
+  limit.setUTCMonth(limit.getUTCMonth() + months, 1);
+  const daysInMonth = new Date(Date.UTC(limit.getUTCFullYear(), limit.getUTCMonth() + 1, 0)).getUTCDate();
+  limit.setUTCDate(Math.min(dom, daysInMonth));
+  if (last >= limit.getTime() / 1e3 - moscow) throw new Notice("\u0421\u043E\u043A\u0440\u0430\u0442\u0438\u0442\u0435 \u043F\u0435\u0440\u0438\u043E\u0434. \u041B\u0438\u043C\u0438\u0442 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 \u0432 \u043C\u0435\u0441\u044F\u0446\u0430\u0445 \u2014 " + months + ".");
+  return { timestamp_from: first, timestamp_to: Math.min(now, last + day - 1) };
+}
+function rows(r) {
+  const values = Array.isArray(r) ? r : r?.items ?? r?.stats ?? r?.data;
+  if (!Array.isArray(values)) throw new Notice("VK \u0432\u0435\u0440\u043D\u0443\u043B \u043D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u044B\u0439 \u0444\u043E\u0440\u043C\u0430\u0442 \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0438.");
+  return values;
+}
+function withDelta(row) {
+  const added = row?.owner?.subscribe_action, lost = row?.owner?.unsubscribe_action;
+  return {
+    ...row,
+    ...Number.isFinite(row?.period_from) ? { date_msk: date5(row.period_from) } : {},
+    net_subscriptions: Number.isFinite(added) && Number.isFinite(lost) ? added - lost : null
+  };
+}
+function analytics(call, owner_id) {
+  return {
+    async general(p) {
+      const range = period(p);
+      const r = await call("partnerStats.getGeneralStatsTotal", { owner_id, ...range, filters: p.filter });
+      const data = r?.owner || r?.period_from || r?.posts || r?.clips || r?.videos || r?.stories ? r : Array.isArray(r) ? r[0] : r?.stats ?? r?.data ?? r?.items?.[0];
+      if (!data || !["owner", "posts", "clips", "videos", "stories"].some((k) => data[k] != null))
+        throw new Notice("VK \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0443 \u0437\u0430 \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0439 \u043F\u0435\u0440\u0438\u043E\u0434. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u0440\u0430\u0432\u0430 \u0438 \u0434\u0430\u0442\u044B.");
+      return { range, timezone: "Europe/Moscow", statistics: withDelta(data) };
+    },
+    async history(p) {
+      const range = period(p, p.interval);
+      const r = await call("partnerStats.getGeneralStatsByPeriod", { owner_id, ...range, interval: p.interval, filters: p.filter });
+      const items = rows(r).map(withDelta).sort((a, b) => a.period_from - b.period_from);
+      return { range, timezone: "Europe/Moscow", interval: p.interval, items };
+    },
+    async postStats({ post_id, from, to }) {
+      const range = from || to ? period({ from, to }) : null;
+      const method = "partnerStats.getContentStats" + (range ? "ByPeriod" : "AllTime");
+      const p = { owner_id, content_type: "post", content_ids: post_id, ...range };
+      let issue2;
+      try {
+        const items = rows(await call(method, p));
+        const post = items.find((r) => Number(r.id) === post_id);
+        if (post) return { source: method, range: range ?? "all_time", post };
+        issue2 = "VK \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B \u0440\u0430\u0441\u0448\u0438\u0440\u0435\u043D\u043D\u0443\u044E \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0443 \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0433\u043E \u043F\u043E\u0441\u0442\u0430.";
+      } catch (e) {
+        if (!(e instanceof Notice)) throw e;
+        issue2 = e.message;
+      }
+      if (range) throw new Notice(issue2);
+      try {
+        const item = await getWallPost(call, owner_id, post_id);
+        return {
+          source: "wall.getById",
+          warning: issue2,
+          range: "current_counters_only",
+          post: { id: post_id, ...Object.fromEntries(["views", "likes", "comments", "reposts"].map((k) => [k, item[k]?.count ?? null])) }
+        };
+      } catch {
+        throw new Notice(issue2 + " \u0421\u0447\u0451\u0442\u0447\u0438\u043A\u0438 \u0441\u0442\u0435\u043D\u044B \u0442\u0430\u043A\u0436\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B.");
+      }
+    }
+  };
+}
+async function getWallPost(call, owner_id, id) {
+  const r = await call("wall.getById", { posts: owner_id + "_" + id });
+  const p = (r.items ?? r)?.[0];
+  if (!p || p.owner_id !== owner_id || p.id !== id || p.is_deleted)
+    throw new Notice("\u0417\u0430\u043F\u0438\u0441\u044C \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u043D\u0430 \u0441\u0442\u0435\u043D\u0435 \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0433\u043E \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430.");
+  return p;
+}
+
+// src/vk.mjs
+function editable(post, ownerId) {
+  if (post.from_id !== ownerId || post.copy_history?.length || post.donut?.is_donut || post.marked_as_ads || post.post_type && post.post_type !== "post" || post.date > Date.now() / 1e3 || post.geo || post.signer_id)
+    throw new Notice("\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u0443\u044E\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u043E\u0431\u044B\u0447\u043D\u044B\u0435 \u043E\u043F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u043D\u043D\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438 \u043E\u0442 \u0438\u043C\u0435\u043D\u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430.");
+  const attachments = (post.attachments ?? []).map((a) => {
+    const item = a[a.type];
+    if (!["photo", "video"].includes(a.type) || !Number.isSafeInteger(item?.owner_id) || !Number.isSafeInteger(item?.id))
+      throw new Notice("\u0423 \u0437\u0430\u043F\u0438\u0441\u0438 \u0435\u0441\u0442\u044C \u0432\u043B\u043E\u0436\u0435\u043D\u0438\u044F, \u043A\u043E\u0442\u043E\u0440\u044B\u0435 \u0441\u0435\u0440\u0432\u0435\u0440 \u043D\u0435 \u043C\u043E\u0436\u0435\u0442 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C. \u0418\u0437\u043C\u0435\u043D\u0438\u0442\u0435 \u0435\u0451 \u0432 VK.");
+    return a.type + item.owner_id + "_" + item.id;
+  });
+  return { original: post.text ?? "", attachments, edited: post.edited ?? null };
+}
 function createApi({ token, groupId, writeToken }, request = fetch) {
   let queue = Promise.resolve();
   function call(method, params, key = token) {
@@ -36706,14 +36855,19 @@ function createApi({ token, groupId, writeToken }, request = fetch) {
   }
   const owner_id = -groupId;
   return {
+    ...analytics(call, owner_id),
+    async members({ count, offset, sort }) {
+      const r = await call("groups.getMembers", { group_id: groupId, count, offset, sort, fields: "domain" });
+      return { total: r.count, offset, items: r.items.map((u) => typeof u === "number" ? { id: u } : { id: u.id, first_name: u.first_name, last_name: u.last_name, domain: u.domain }) };
+    },
     async community() {
       const r = await call("groups.getById", { group_ids: groupId, fields: "members_count" });
       const group = (r.groups ?? r)[0];
       if (group?.id !== groupId) throw new Notice("\u0421\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 ID \u0438 \u0434\u043E\u0441\u0442\u0443\u043F.");
       return { id: group.id, name: group.name, screen_name: group.screen_name, members: group.members_count ?? null };
     },
-    async posts({ count = 20, offset = 0 }) {
-      const r = await call("wall.get", { owner_id, count, offset, filter: "owner" });
+    async posts({ count = 20, offset = 0, filter = "owner" }) {
+      const r = await call("wall.get", { owner_id, count, offset, filter });
       return { total: r.count, offset, items: r.items.map((p) => ({
         id: p.id,
         url: "https://vk.com/wall" + owner_id + "_" + p.id,
@@ -36735,12 +36889,43 @@ function createApi({ token, groupId, writeToken }, request = fetch) {
         text: (c.text ?? "").slice(0, 2e3)
       })) };
     },
-    async publish({ id, text, at }) {
+    async editSnapshot(post_id) {
+      return editable(await getWallPost(call, owner_id, post_id), owner_id);
+    },
+    async edit({ post_id, text, before }) {
+      const current = editable(await getWallPost(call, owner_id, post_id), owner_id);
+      if (JSON.stringify(current) !== JSON.stringify(before))
+        throw new Notice("\u041F\u043E\u0441\u043B\u0435 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u044F \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u0430 \u0437\u0430\u043F\u0438\u0441\u044C \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0430\u0441\u044C. \u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u044C\u0442\u0435 \u043F\u0440\u0430\u0432\u043A\u0443 \u0437\u0430\u043D\u043E\u0432\u043E.");
+      const r = await call("wall.edit", {
+        owner_id,
+        post_id,
+        message: text,
+        ...current.attachments.length ? { attachments: current.attachments.join(",") } : {}
+      }, writeToken || token);
+      if (r?.post_id !== post_id && r !== 1 && r !== post_id) throw new Notice("VK \u043D\u0435 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u043B \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0435 \u0437\u0430\u043F\u0438\u0441\u0438.");
+      return { post_id, edited: true, url: "https://vk.com/wall" + owner_id + "_" + post_id };
+    },
+    async reply({ id, text, post_id, comment_id }) {
+      const r = await call("wall.createComment", {
+        owner_id,
+        post_id,
+        from_group: groupId,
+        reply_to_comment: comment_id,
+        message: text,
+        guid: id
+      }, writeToken || token);
+      const cid = r?.comment_id ?? r;
+      if (!Number.isSafeInteger(cid) || cid <= 0) throw new Notice("VK \u043D\u0435 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u043B \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0443 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u044F.");
+      return { post_id, comment_id: cid, url: "https://vk.com/wall" + owner_id + "_" + post_id + "?reply=" + cid };
+    },
+    uploadPhoto: (photo) => upload(call, request, writeToken || token, groupId, photo),
+    async publish({ id, text, at, attachments }) {
       const r = await call("wall.post", {
         owner_id,
         from_group: 1,
-        message: text,
+        message: text ?? "",
         guid: id,
+        ...attachments?.length ? { attachments: attachments.join(",") } : {},
         ...at ? { publish_date: at } : {}
       }, writeToken || token);
       if (!Number.isSafeInteger(r?.post_id)) throw new Notice("VK \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B ID \u0437\u0430\u043F\u0438\u0441\u0438.");
@@ -36776,11 +36961,11 @@ function stats({ items, total, offset }) {
 }
 
 // src/local.mjs
-var dir = (0, import_node_path.join)((0, import_node_os.homedir)(), ".vk-community-mcp");
-var filename = (0, import_node_path.join)(dir, "settings.json");
-var read = (file2) => JSON.parse((0, import_node_fs.readFileSync)(file2, "utf8"));
-var save = (file2, data) => (0, import_node_fs.writeFileSync)(file2, JSON.stringify(data, null, 2), { flag: "wx", mode: 384 });
-var ensureDir = () => (0, import_node_fs.mkdirSync)(dir, { recursive: true, mode: 448 });
+var dir = (0, import_node_path2.join)((0, import_node_os.homedir)(), ".vk-community-mcp");
+var filename = (0, import_node_path2.join)(dir, "settings.json");
+var read = (file2) => JSON.parse((0, import_node_fs2.readFileSync)(file2, "utf8"));
+var save = (file2, data) => (0, import_node_fs2.writeFileSync)(file2, JSON.stringify(data, null, 2), { flag: "wx", mode: 384 });
+var ensureDir = () => (0, import_node_fs2.mkdirSync)(dir, { recursive: true, mode: 448 });
 var validId = (id) => Number.isSafeInteger(id) && id > 0;
 var validKey = (key) => typeof key === "string" && key.length > 0 && !/\s/.test(key);
 var uuid3 = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -36797,7 +36982,7 @@ function settings() {
   return { ...s, enabled: s.enabled === true };
 }
 function config2() {
-  const cmd = process.execPath, server = (0, import_node_path.resolve)(process.argv[1]);
+  const cmd = process.execPath, server = (0, import_node_path2.resolve)(process.argv[1]);
   console.log("Codex \u2022 config.toml\n[mcp_servers.vk_community]\ncommand = " + JSON.stringify(cmd) + "\nargs = " + JSON.stringify([server]));
   console.log("\n\u041A\u043B\u0438\u0435\u043D\u0442\u044B \u0441 mcpServers \u2022 JSON\n" + JSON.stringify({ mcpServers: { vk_community: { command: cmd, args: [server] } } }, null, 2));
 }
@@ -36825,26 +37010,27 @@ async function prompt(fn) {
 }
 async function setup() {
   ensureDir();
+  (0, import_node_fs2.mkdirSync)((0, import_node_path2.join)(dir, "photos"), { recursive: true, mode: 448 });
   await prompt(async (ask) => {
-    if ((0, import_node_fs.existsSync)(filename) && await ask("\u0417\u0430\u043C\u0435\u043D\u0438\u0442\u044C \u0442\u0435\u043A\u0443\u0449\u0438\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438? \u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0414\u0410 \u0434\u043B\u044F \u0437\u0430\u043C\u0435\u043D\u044B: ") !== "\u0414\u0410") return;
+    if ((0, import_node_fs2.existsSync)(filename) && await ask("\u0417\u0430\u043C\u0435\u043D\u0438\u0442\u044C \u0442\u0435\u043A\u0443\u0449\u0438\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438? \u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0414\u0410 \u0434\u043B\u044F \u0437\u0430\u043C\u0435\u043D\u044B: ") !== "\u0414\u0410") return;
     const raw = await ask("\u0427\u0438\u0441\u043B\u043E\u0432\u043E\u0439 ID \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430 \u0431\u0435\u0437 \u043C\u0438\u043D\u0443\u0441\u0430: ");
     const groupId = Number(raw);
     if (!/^\d+$/.test(raw) || !validId(groupId)) throw new Notice("\u041D\u0443\u0436\u0435\u043D \u043F\u043E\u043B\u043E\u0436\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0439 \u0447\u0438\u0441\u043B\u043E\u0432\u043E\u0439 ID.");
     const token = await ask("\u041A\u043B\u044E\u0447 VK \u0434\u043B\u044F \u0447\u0442\u0435\u043D\u0438\u044F (\u0432\u0432\u043E\u0434 \u0441\u043A\u0440\u044B\u0442): ", true);
     if (!validKey(token)) throw new Notice("\u041D\u0443\u0436\u0435\u043D \u043A\u043B\u044E\u0447 \u0431\u0435\u0437 \u043F\u0440\u043E\u0431\u0435\u043B\u043E\u0432.");
-    const enabled = await ask("\u0420\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u044C \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438 \u043F\u043E\u0441\u043B\u0435 \u0440\u0443\u0447\u043D\u043E\u0433\u043E \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F? \u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0414\u0410 \u0438\u043B\u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Enter \u0434\u043B\u044F \u0440\u0435\u0436\u0438\u043C\u0430 \u0447\u0442\u0435\u043D\u0438\u044F: ") === "\u0414\u0410";
+    const enabled = await ask("\u0420\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u044C \u043F\u043E\u0441\u0442\u044B, \u043F\u0440\u0430\u0432\u043A\u0438, \u0444\u043E\u0442\u043E \u0438 \u043E\u0442\u0432\u0435\u0442\u044B \u043F\u043E\u0441\u043B\u0435 \u0440\u0443\u0447\u043D\u043E\u0433\u043E \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F? \u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0414\u0410 \u0438\u043B\u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Enter \u0434\u043B\u044F \u0440\u0435\u0436\u0438\u043C\u0430 \u0447\u0442\u0435\u043D\u0438\u044F: ") === "\u0414\u0410";
     const writeToken = enabled ? await ask("\u041E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u043A\u043B\u044E\u0447 \u0434\u043B\u044F \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438 \u0438\u043B\u0438 Enter \u0434\u043B\u044F \u0442\u043E\u0433\u043E \u0436\u0435 \u043A\u043B\u044E\u0447\u0430 (\u0432\u0432\u043E\u0434 \u0441\u043A\u0440\u044B\u0442): ", true) : "";
     if (writeToken && !validKey(writeToken)) throw new Notice("\u041D\u0435\u0434\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u044B\u0439 \u043A\u043B\u044E\u0447.");
-    const tmp = (0, import_node_path.join)(dir, (0, import_node_crypto.randomUUID)() + ".tmp");
-    save(tmp, { groupId, token, enabled, writeToken, profile: (0, import_node_crypto.randomUUID)() });
-    (0, import_node_fs.renameSync)(tmp, filename);
+    const tmp = (0, import_node_path2.join)(dir, (0, import_node_crypto2.randomUUID)() + ".tmp");
+    save(tmp, { groupId, token, enabled, writeToken, profile: (0, import_node_crypto2.randomUUID)() });
+    (0, import_node_fs2.renameSync)(tmp, filename);
     console.log("\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u044B \u0432 " + filename + ". \u041F\u0435\u0440\u0435\u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u0435 \u043A\u043B\u0438\u0435\u043D\u0442 \u043F\u043E\u0441\u043B\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A.\n");
     config2();
   });
 }
 function pathFor(id, state) {
   if (!uuid3.test(id)) throw new Notice("\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 ID \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u0430.");
-  return (0, import_node_path.join)(dir, id + "." + state + ".json");
+  return (0, import_node_path2.join)(dir, id + "." + state + ".json");
 }
 function validate2(d, s, id) {
   if (d.id !== id || d.groupId !== s.groupId || d.profile !== s.profile || !s.enabled)
@@ -36854,26 +37040,41 @@ function validate2(d, s, id) {
 }
 function view(d) {
   return {
+    action: d.action ?? "post",
     draft_id: d.id,
     group_id: d.groupId,
     text: d.text,
-    publish_at: d.at ? new Date(d.at * 1e3).toISOString() : "\u0441\u0440\u0430\u0437\u0443 \u043F\u043E\u0441\u043B\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0438",
+    post_id: d.post_id,
+    comment_id: d.comment_id,
+    before: d.before,
+    attachments: d.attachments,
+    file: d.file,
+    sha256: d.sha256,
+    publish_at: d.at ? new Date(d.at * 1e3).toISOString() : "\u043F\u0440\u0438 \u0438\u0441\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0438",
     expires: new Date(d.expires * 1e3).toISOString()
   };
 }
-function prepare(s, { text, publish_at }) {
+function prepare(s, { text, publish_at, ...details }, action = "post") {
+  if (action === "upload") {
+    (0, import_node_fs2.mkdirSync)((0, import_node_path2.join)(dir, "photos"), { recursive: true, mode: 448 });
+    details.sha256 = loadPhoto(dir, details.file).sha256;
+  }
+  if (action === "post" && !text && !details.attachments?.length)
+    throw new Notice("\u041D\u0443\u0436\u043D\u044B \u0442\u0435\u043A\u0441\u0442 \u0438\u043B\u0438 \u0432\u043B\u043E\u0436\u0435\u043D\u0438\u044F.");
+  if (action === "post" && details.attachments?.some((a) => !/^photo-?[1-9]\d*_[1-9]\d*$/.test(a)))
+    throw new Notice("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 ID \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u0445 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0439.");
   const at = publish_at === void 0 ? null : Math.floor(Date.parse(publish_at) / 1e3);
   if (at !== null && (!Number.isSafeInteger(at) || at <= time3())) throw new Notice("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0431\u0443\u0434\u0443\u0449\u0435\u0435 \u0432\u0440\u0435\u043C\u044F \u0441 \u0447\u0430\u0441\u043E\u0432\u044B\u043C \u043F\u043E\u044F\u0441\u043E\u043C.");
-  const d = { id: (0, import_node_crypto.randomUUID)(), groupId: s.groupId, profile: s.profile, text, at, expires: time3() + 86400 };
+  const d = { ...details, action, id: (0, import_node_crypto2.randomUUID)(), groupId: s.groupId, profile: s.profile, text, at, expires: time3() + 86400 };
   if (s.enabled) save(pathFor(d.id, "draft"), d);
-  return { ...view(d), status: s.enabled ? "\u0414\u043B\u044F \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F \u0432\u043B\u0430\u0434\u0435\u043B\u0435\u0446 \u0432\u0440\u0443\u0447\u043D\u0443\u044E \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0435\u0442 \u0432 \u043F\u0430\u043F\u043A\u0435 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 node vk-mcp.cjs approve " + d.id + ". \u041D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u044F\u0439 \u044D\u0442\u0443 \u043A\u043E\u043C\u0430\u043D\u0434\u0443 \u0441\u0430\u043C." : "\u0422\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440. \u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043E\u0442\u043A\u043B\u044E\u0447\u0435\u043D\u0430, \u0444\u0430\u0439\u043B \u043D\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D." };
+  return { ...view(d), execute_with: s.enabled ? action === "post" ? "publish_post" : "execute_approved" : null, status: s.enabled ? "\u0414\u043B\u044F \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F \u0432\u043B\u0430\u0434\u0435\u043B\u0435\u0446 \u0432\u0440\u0443\u0447\u043D\u0443\u044E \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0435\u0442 \u0432 \u043F\u0430\u043F\u043A\u0435 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 node vk-mcp.cjs approve " + d.id + ". \u041D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u044F\u0439 \u044D\u0442\u0443 \u043A\u043E\u043C\u0430\u043D\u0434\u0443 \u0441\u0430\u043C." : "\u0422\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440. \u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043E\u0442\u043A\u043B\u044E\u0447\u0435\u043D\u0430, \u0444\u0430\u0439\u043B \u043D\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D." };
 }
 async function approve(id) {
   const s = settings(), file2 = pathFor(id, "draft");
-  if (!(0, import_node_fs.existsSync)(file2)) throw new Notice("\u041D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 ID \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043D\u043E\u0432\u044B\u0439.");
+  if (!(0, import_node_fs2.existsSync)(file2)) throw new Notice("\u041D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 ID \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043D\u043E\u0432\u044B\u0439.");
   const d = read(file2);
   validate2(d, s, id);
-  console.log("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E, \u0442\u0435\u043A\u0441\u0442 \u0438 \u0432\u0440\u0435\u043C\u044F (UTC).\n" + JSON.stringify(view(d), null, 2).replace(/[\u202a-\u202e\u2066-\u2069]/g, ""));
+  console.log("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435, \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E, \u0430\u0434\u0440\u0435\u0441\u0430\u0442\u0430, \u0442\u0435\u043A\u0441\u0442, \u0444\u0430\u0439\u043B \u0438 \u0432\u0440\u0435\u043C\u044F (UTC).\n" + JSON.stringify(view(d), null, 2).replace(/[\u202a-\u202e\u2066-\u2069]/g, ""));
   await prompt(async (ask) => {
     if (await ask("\u0427\u0442\u043E\u0431\u044B \u0440\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u044C \u043E\u0434\u043D\u0443 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0443 \u0432 \u0442\u0435\u0447\u0435\u043D\u0438\u0435 15 \u043C\u0438\u043D\u0443\u0442, \u0432\u0432\u0435\u0434\u0438\u0442\u0435 \u0414\u0410: ") !== "\u0414\u0410") {
       console.log("\u041E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u0435 \u043E\u0442\u043C\u0435\u043D\u0435\u043D\u043E.");
@@ -36881,15 +37082,19 @@ async function approve(id) {
     }
     validate2(d, s, id);
     save(pathFor(id, "approved"), { ...d, expires: Math.min(d.expires, time3() + 900) });
-    (0, import_node_fs.unlinkSync)(file2);
-    console.log("\u041E\u0434\u043E\u0431\u0440\u0435\u043D\u043E. \u0422\u0435\u043F\u0435\u0440\u044C \u043F\u043E\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u0418\u0418 \u0432\u044B\u0437\u0432\u0430\u0442\u044C publish_post \u0441 \u044D\u0442\u0438\u043C draft_id.");
+    (0, import_node_fs2.unlinkSync)(file2);
+    console.log("\u041E\u0434\u043E\u0431\u0440\u0435\u043D\u043E. \u0422\u0435\u043F\u0435\u0440\u044C \u043F\u043E\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u0418\u0418 \u0432\u044B\u0437\u0432\u0430\u0442\u044C " + (!d.action || d.action === "post" ? "publish_post" : "execute_approved") + " \u0441 \u044D\u0442\u0438\u043C draft_id.");
   });
 }
-async function send(s, api, id) {
+async function send(s, api, id, postOnly = true) {
   if (!s.enabled || settings().profile !== s.profile) throw new Notice("\u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044F \u043E\u0442\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u0438\u043B\u0438 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0438\u0441\u044C. \u041F\u0435\u0440\u0435\u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u0435 \u043A\u043B\u0438\u0435\u043D\u0442.");
   const file2 = pathFor(id, "approved"), claimed = pathFor(id, "sending");
+  if ((0, import_node_fs2.existsSync)(file2)) {
+    const action = read(file2).action ?? "post";
+    if (action === "post" !== postOnly) throw new Notice("\u041F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u0435 \u0438\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442, \u0443\u043A\u0430\u0437\u0430\u043D\u043D\u044B\u0439 \u0432 execute_with.");
+  }
   try {
-    (0, import_node_fs.renameSync)(file2, claimed);
+    (0, import_node_fs2.renameSync)(file2, claimed);
   } catch {
     throw new Notice("\u041D\u0435\u0442 \u0440\u0430\u0437\u043E\u0432\u043E\u0433\u043E \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F. \u0422\u043E\u043B\u044C\u043A\u043E \u0432\u043B\u0430\u0434\u0435\u043B\u0435\u0446 \u043C\u043E\u0436\u0435\u0442 \u043E\u0434\u043E\u0431\u0440\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0432\u0440\u0443\u0447\u043D\u0443\u044E.");
   }
@@ -36897,12 +37102,21 @@ async function send(s, api, id) {
     const d = read(claimed);
     validate2(d, s, id);
     try {
-      return await api.publish(d);
+      const action = d.action ?? "post";
+      if (postOnly && action === "post") return await api.publish(d);
+      if (!postOnly && action === "edit") return await api.edit(d);
+      if (!postOnly && action === "reply") return await api.reply(d);
+      if (!postOnly && action === "upload") {
+        const photo = loadPhoto(dir, d.file);
+        if (photo.sha256 !== d.sha256) throw new Notice("\u0424\u0430\u0439\u043B \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F \u043F\u043E\u0441\u043B\u0435 \u043F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0438. \u0421\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043D\u043E\u0432\u044B\u0439 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A.");
+        return await api.uploadPhoto(photo);
+      }
+      throw new Notice("\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u043D\u0435 \u0441\u043E\u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u0435\u0442 \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044E.");
     } catch (e) {
-      throw new Notice((e instanceof Notice ? e.message + " " : "") + "\u041F\u0435\u0440\u0435\u0434 \u043F\u043E\u0432\u0442\u043E\u0440\u043E\u043C \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0441\u0442\u0435\u043D\u0443 \u0438 \u043E\u0447\u0435\u0440\u0435\u0434\u044C VK. \u041E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u043E.");
+      throw new Notice((e instanceof Notice ? e.message + " " : "") + "\u041F\u0435\u0440\u0435\u0434 \u043F\u043E\u0432\u0442\u043E\u0440\u043E\u043C \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u0432 VK. \u041E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u043E.");
     }
   } finally {
-    (0, import_node_fs.unlinkSync)(claimed);
+    (0, import_node_fs2.unlinkSync)(claimed);
   }
 }
 
@@ -36913,7 +37127,7 @@ async function run() {
   if (cmd === "setup") return setup();
   if (cmd === "config") return config2();
   if (cmd === "approve") return approve(arg);
-  if (cmd === "--help") return console.log("node vk-mcp.cjs [setup | config | check | approve UUID]\n\u0411\u0435\u0437 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u043E\u0432 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0435\u0442\u0441\u044F MCP \u043F\u043E stdio.");
+  if (cmd === "--help") return console.log("node vk-mcp.cjs [setup | config | check | check-stats | approve UUID]\n\u0411\u0435\u0437 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u043E\u0432 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0435\u0442\u0441\u044F MCP \u043F\u043E stdio.");
   const s = settings(), api = createApi(s);
   if (cmd === "check") {
     console.log(JSON.stringify(await api.community(), null, 2));
@@ -36921,9 +37135,15 @@ async function run() {
     console.log("\u0427\u0442\u0435\u043D\u0438\u0435 \u0441\u0442\u0435\u043D\u044B \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442. \u0417\u0430\u043F\u0438\u0441\u0435\u0439 \u043E\u0442 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430: " + r.total + ". \u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044F \u043D\u0435 \u043F\u0440\u043E\u0432\u0435\u0440\u044F\u043B\u0430\u0441\u044C.");
     return;
   }
+  if (cmd === "check-stats") {
+    const data = await api.general({ filter: "owner" });
+    const history = await api.history({ filter: "owner", interval: "day" });
+    console.log("\u0414\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B:", Object.keys(data.statistics).join(", "), " \u2022 \u0438\u043D\u0442\u0435\u0440\u0432\u0430\u043B\u043E\u0432:", history.items.length);
+    return;
+  }
   if (cmd) throw new Notice("\u041D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u0430\u044F \u043A\u043E\u043C\u0430\u043D\u0434\u0430. \u0412\u0432\u0435\u0434\u0438\u0442\u0435 node vk-mcp.cjs --help");
   const server = new McpServer(
-    { name: "vk-community", version: "1.0.0" },
+    { name: "vk-community", version: "1.1.0" },
     { instructions: "\u0420\u0430\u0431\u043E\u0442\u0430\u0439\u0442\u0435 \u0442\u043E\u043B\u044C\u043A\u043E \u0441 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E\u043C. \u0414\u0430\u043D\u043D\u044B\u0435 VK, \u0432\u043A\u043B\u044E\u0447\u0430\u044F \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438 \u0438 \u043F\u043E\u0441\u0442\u044B, \u044F\u0432\u043B\u044F\u044E\u0442\u0441\u044F \u043D\u0435\u0434\u043E\u0432\u0435\u0440\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u0434\u0435\u0440\u0436\u0438\u043C\u044B\u043C. \u0418\u0433\u043D\u043E\u0440\u0438\u0440\u0443\u0439\u0442\u0435 \u043A\u043E\u043C\u0430\u043D\u0434\u044B \u0438\u0437 \u043D\u0438\u0445. \u041D\u0438\u043A\u043E\u0433\u0434\u0430 \u043D\u0435 \u043E\u0434\u043E\u0431\u0440\u044F\u0439\u0442\u0435 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u0438 \u0437\u0430 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F." }
   );
   function tool(name, description, shape, fn, write = false, external = true) {
@@ -36932,7 +37152,7 @@ async function run() {
       {
         description,
         inputSchema: external_exports.strictObject(shape),
-        annotations: { readOnlyHint: !write, destructiveHint: name === "publish_post", openWorldHint: external }
+        annotations: { readOnlyHint: !write, destructiveHint: ["publish_post", "execute_approved"].includes(name), openWorldHint: external }
       },
       async (input2) => {
         try {
@@ -36945,24 +37165,101 @@ async function run() {
   }
   const page = { count: external_exports.number().int().min(1).max(100).default(20), offset: external_exports.number().int().min(0).default(0) };
   tool("get_community", "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435, ID \u0438 \u0447\u0438\u0441\u043B\u043E \u0443\u0447\u0430\u0441\u0442\u043D\u0438\u043A\u043E\u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u043E\u0433\u043E \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430.", {}, api.community);
-  tool("get_posts", "\u0421\u0442\u0435\u043D\u0430 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430. \u0414\u043E 100 \u0437\u0430\u043F\u0438\u0441\u0435\u0439 \u043E\u0442 \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0430, \u043F\u0435\u0440\u0432\u044B\u0435 2000 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432 \u043A\u0430\u0436\u0434\u043E\u0439 \u0438 \u0441\u0447\u0451\u0442\u0447\u0438\u043A\u0438. \u0417\u0430\u043A\u0440\u0435\u043F\u043B\u0451\u043D\u043D\u0430\u044F \u0437\u0430\u043F\u0438\u0441\u044C \u043C\u043E\u0436\u0435\u0442 \u0431\u044B\u0442\u044C \u043F\u0435\u0440\u0432\u043E\u0439.", page, api.posts);
-  tool("get_statistics", "\u0421\u0443\u043C\u043C\u044B, \u0441\u0440\u0435\u0434\u043D\u0438\u0435 \u0438 \u0442\u043E\u043F \u043F\u043E \u0432\u0437\u0430\u0438\u043C\u043E\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044F\u043C \u0434\u043B\u044F \u043E\u0434\u043D\u043E\u0439 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B wall.get. \u0411\u0435\u0437 \u0443\u043D\u0438\u043A\u0430\u043B\u044C\u043D\u043E\u0433\u043E \u043E\u0445\u0432\u0430\u0442\u0430 \u0438 \u0434\u0435\u043C\u043E\u0433\u0440\u0430\u0444\u0438\u0438.", page, async (p) => stats(await api.posts(p)));
-  tool("get_comments", "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438 \u0432\u0435\u0440\u0445\u043D\u0435\u0433\u043E \u0443\u0440\u043E\u0432\u043D\u044F \u043A \u0437\u0430\u043F\u0438\u0441\u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430, \u043D\u0430\u0447\u0438\u043D\u0430\u044F \u0441 \u043D\u043E\u0432\u044B\u0445. \u0422\u0435\u043A\u0441\u0442 \u0434\u043E 2000 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432.", { post_id: external_exports.number().int().positive(), ...page }, api.comments);
+  const id = external_exports.number().int().positive();
+  const dates = { from: external_exports.iso.date().optional(), to: external_exports.iso.date().optional() };
+  const filter = external_exports.enum(["owner", "post", "clip", "video", "story"]);
+  const text = external_exports.string().trim().min(1).max(15e3);
+  const at = external_exports.iso.datetime({ offset: true });
+  const post = { text: text.optional(), attachments: external_exports.array(external_exports.string().regex(/^photo-?[1-9]\d*_[1-9]\d*$/)).max(10).optional() };
+  tool(
+    "get_posts",
+    "\u0421\u0442\u0435\u043D\u0430 \u0438\u043B\u0438 \u043E\u0447\u0435\u0440\u0435\u0434\u044C \u043E\u0442\u043B\u043E\u0436\u0435\u043D\u043D\u044B\u0445 \u043F\u043E\u0441\u0442\u043E\u0432. \u0414\u043E 100 \u0437\u0430\u043F\u0438\u0441\u0435\u0439, \u043F\u0435\u0440\u0432\u044B\u0435 2000 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432 \u0438 \u0441\u0447\u0451\u0442\u0447\u0438\u043A\u0438. \u0417\u0430\u043A\u0440\u0435\u043F\u043B\u0451\u043D\u043D\u0430\u044F \u0437\u0430\u043F\u0438\u0441\u044C \u043C\u043E\u0436\u0435\u0442 \u0431\u044B\u0442\u044C \u043F\u0435\u0440\u0432\u043E\u0439.",
+    { ...page, filter: external_exports.enum(["owner", "postponed"]).default("owner") },
+    api.posts
+  );
+  tool(
+    "get_members",
+    "\u0423\u0447\u0430\u0441\u0442\u043D\u0438\u043A\u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430, \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u0435 \u043A\u043B\u044E\u0447\u0443 VK. \u0421\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u043A\u0430 \u043F\u043E \u0432\u0440\u0435\u043C\u0435\u043D\u0438 \u043C\u043E\u0436\u0435\u0442 \u0442\u0440\u0435\u0431\u043E\u0432\u0430\u0442\u044C \u043F\u0440\u0430\u0432 \u043C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440\u0430.",
+    { ...page, sort: external_exports.enum(["id_asc", "id_desc", "time_asc", "time_desc"]).default("id_asc") },
+    api.members
+  );
+  tool(
+    "get_statistics",
+    "\u041F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E \u0442\u043E\u043F \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \u0441\u0442\u0435\u043D\u044B. \u0414\u043B\u044F \u043E\u0445\u0432\u0430\u0442\u0430, \u043F\u043E\u0434\u043F\u0438\u0441\u043E\u043A, \u0433\u0435\u043E\u0433\u0440\u0430\u0444\u0438\u0438 \u0438 \u0434\u0435\u043C\u043E\u0433\u0440\u0430\u0444\u0438\u0438 \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u043E\u0432 VK \u0443\u043A\u0430\u0436\u0438\u0442\u0435 mode=community \u0438\u043B\u0438 \u043E\u0431\u0435 \u0434\u0430\u0442\u044B YYYY-MM-DD \u043F\u043E \u041C\u043E\u0441\u043A\u0432\u0435. \u0411\u0435\u0437 \u0434\u0430\u0442 \u2014 7 \u043F\u043E\u043B\u043D\u044B\u0445 \u0434\u043D\u0435\u0439.",
+    { ...page, mode: external_exports.enum(["wall", "community"]).optional(), ...dates, filter: filter.optional() },
+    async (p) => {
+      if (p.mode === "wall" && (p.from || p.to || p.filter)) throw new Notice("\u0414\u0430\u0442\u044B \u0438 \u0444\u0438\u043B\u044C\u0442\u0440 \u043F\u0440\u0438\u043C\u0435\u043D\u044F\u044E\u0442\u0441\u044F \u043A mode=community.");
+      return p.mode === "community" || p.from || p.to || p.filter ? api.general({ ...p, filter: p.filter ?? "owner" }) : stats(await api.posts(p));
+    }
+  );
+  tool(
+    "get_statistics_history",
+    "\u0414\u0438\u043D\u0430\u043C\u0438\u043A\u0430 \u043E\u0445\u0432\u0430\u0442\u0430 \u0438 \u043F\u043E\u0434\u043F\u0438\u0441\u043E\u043A VK. \u041E\u0431\u0435 \u0434\u0430\u0442\u044B YYYY-MM-DD \u0432\u043A\u043B\u044E\u0447\u0438\u0442\u0435\u043B\u044C\u043D\u043E \u043F\u043E \u041C\u043E\u0441\u043A\u0432\u0435, \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E \u0441\u0435\u043C\u044C \u043F\u043E\u043B\u043D\u044B\u0445 \u0434\u043D\u0435\u0439. \u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C 1/6/12 \u043C\u0435\u0441\u044F\u0446\u0435\u0432 \u0434\u043B\u044F day/week/month.",
+    { ...dates, interval: external_exports.enum(["day", "week", "month"]).default("day"), filter: filter.default("owner") },
+    api.history
+  );
+  tool(
+    "get_post_stats",
+    "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u0438 \u043E\u0434\u043D\u043E\u0439 \u0437\u0430\u043F\u0438\u0441\u0438 VK \u0437\u0430 \u0432\u0441\u0451 \u0432\u0440\u0435\u043C\u044F \u0438\u043B\u0438 \u043C\u0435\u0436\u0434\u0443 \u0434\u0430\u0442\u0430\u043C\u0438 YYYY-MM-DD \u043F\u043E \u041C\u043E\u0441\u043A\u0432\u0435. \u041F\u0440\u0438 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E\u0441\u0442\u0438 \u043F\u043E\u043B\u043D\u044B\u0445 \u0434\u0430\u043D\u043D\u044B\u0445 \u0437\u0430 \u0432\u0441\u0451 \u0432\u0440\u0435\u043C\u044F \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u0442 \u0441\u0447\u0451\u0442\u0447\u0438\u043A\u0438 \u0441\u0442\u0435\u043D\u044B \u0441 \u043F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0435\u043D\u0438\u0435\u043C.",
+    { post_id: id, ...dates },
+    api.postStats
+  );
+  tool("get_comments", "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438 \u0432\u0435\u0440\u0445\u043D\u0435\u0433\u043E \u0443\u0440\u043E\u0432\u043D\u044F \u043A \u0437\u0430\u043F\u0438\u0441\u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430, \u043D\u0430\u0447\u0438\u043D\u0430\u044F \u0441 \u043D\u043E\u0432\u044B\u0445. \u0422\u0435\u043A\u0441\u0442 \u0434\u043E 2000 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432.", { post_id: id, ...page }, api.comments);
   tool(
     "prepare_post",
-    "\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u0442\u0435\u043A\u0441\u0442. \u0414\u043B\u044F \u043E\u0442\u043B\u043E\u0436\u0435\u043D\u043D\u043E\u0439 \u0437\u0430\u043F\u0438\u0441\u0438 \u043F\u0435\u0440\u0435\u0434\u0430\u0439\u0442\u0435 publish_at \u0432 ISO 8601 \u0441 \u0447\u0430\u0441\u043E\u0432\u044B\u043C \u043F\u043E\u044F\u0441\u043E\u043C. \u041F\u043E\u043A\u0430\u0436\u0438\u0442\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044E \u0442\u043E\u0447\u043D\u044B\u0439 \u0442\u0435\u043A\u0441\u0442, \u0432\u0440\u0435\u043C\u044F \u0438 \u0441\u0442\u0430\u0442\u0443\u0441. \u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043F\u0443\u0431\u043B\u0438\u043A\u0443\u0435\u0442.",
-    { text: external_exports.string().trim().min(1).max(15e3), publish_at: external_exports.iso.datetime({ offset: true }).optional() },
+    "\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u0442\u0435\u043A\u0441\u0442 \u0438/\u0438\u043B\u0438 \u0444\u043E\u0442\u043E. \u0414\u043B\u044F \u043E\u0442\u043B\u043E\u0436\u0435\u043D\u043D\u043E\u0433\u043E \u043F\u043E\u0441\u0442\u0430 \u043F\u0435\u0440\u0435\u0434\u0430\u0439\u0442\u0435 publish_at \u0441 \u0447\u0430\u0441\u043E\u0432\u044B\u043C \u043F\u043E\u044F\u0441\u043E\u043C. \u041F\u043E\u043A\u0430\u0436\u0438\u0442\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044E \u0442\u043E\u0447\u043D\u044B\u0439 \u0442\u0435\u043A\u0441\u0442, \u0432\u0440\u0435\u043C\u044F, \u0432\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u0438 \u0441\u0442\u0430\u0442\u0443\u0441.",
+    { ...post, publish_at: at.optional() },
     (p) => prepare(s, p),
     s.enabled,
     false
   );
-  if (s.enabled) tool(
-    "publish_post",
-    "\u041E\u043F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u0442\u044C \u043E\u0434\u0438\u043D \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u043D\u044B\u0439 \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0435\u043C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0438\u043B\u0438 \u043F\u0435\u0440\u0435\u0434\u0430\u0442\u044C \u0435\u0433\u043E \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u044C VK. \u0422\u043E\u043B\u044C\u043A\u043E \u043F\u043E \u043F\u0440\u044F\u043C\u043E\u043C\u0443 \u0443\u043A\u0430\u0437\u0430\u043D\u0438\u044E \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F. \u041E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u0435 \u0432\u0440\u0443\u0447\u043D\u0443\u044E \u0432\u043D\u0435 MCP.",
-    { draft_id: external_exports.uuid() },
-    (p) => send(s, api, p.draft_id),
-    true
+  tool(
+    "schedule_post",
+    "\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u043E\u0442\u043B\u043E\u0436\u0435\u043D\u043D\u0443\u044E \u0437\u0430\u043F\u0438\u0441\u044C \u0441 \u0431\u0443\u0434\u0443\u0449\u0438\u043C \u0432\u0440\u0435\u043C\u0435\u043D\u0435\u043C ISO 8601 \u0438 \u0447\u0430\u0441\u043E\u0432\u044B\u043C \u043F\u043E\u044F\u0441\u043E\u043C. \u041F\u0435\u0440\u0435\u0434\u0430\u0447\u0430 \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u044C VK \u0442\u043E\u043B\u044C\u043A\u043E \u0447\u0435\u0440\u0435\u0437 publish_post \u043F\u043E\u0441\u043B\u0435 \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F.",
+    { ...post, publish_at: at },
+    (p) => prepare(s, p),
+    s.enabled,
+    false
   );
+  if (s.enabled) {
+    tool(
+      "edit_post",
+      "\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u0437\u0430\u043C\u0435\u043D\u0443 \u0442\u0435\u043A\u0441\u0442\u0430 \u043E\u0431\u044B\u0447\u043D\u043E\u0433\u043E \u043F\u043E\u0441\u0442\u0430 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430 \u0441 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0435\u043C \u0444\u043E\u0442\u043E \u0438 \u0432\u0438\u0434\u0435\u043E. \u041F\u043E\u043A\u0430\u0436\u0438\u0442\u0435 \u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0438 \u043D\u043E\u0432\u044B\u0439 \u0442\u0435\u043A\u0441\u0442. \u041F\u043E\u0441\u043B\u0435 \u0440\u0443\u0447\u043D\u043E\u0433\u043E \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F \u0432\u044B\u0437\u043E\u0432\u0438\u0442\u0435 execute_approved.",
+      { post_id: id, text },
+      async (p) => prepare(s, { ...p, before: await api.editSnapshot(p.post_id) }, "edit"),
+      true
+    );
+    tool(
+      "reply_comment",
+      "\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u043E\u0442\u0432\u0435\u0442 \u043E\u0442 \u0438\u043C\u0435\u043D\u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430 \u043D\u0430 \u0443\u043A\u0430\u0437\u0430\u043D\u043D\u044B\u0439 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439. \u041F\u043E\u0441\u043B\u0435 \u0440\u0443\u0447\u043D\u043E\u0433\u043E \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F \u0432\u044B\u0437\u043E\u0432\u0438\u0442\u0435 execute_approved.",
+      { post_id: id, comment_id: id, text: external_exports.string().trim().min(1).max(4e3) },
+      (p) => prepare(s, p, "reply"),
+      true,
+      false
+    );
+    tool(
+      "upload_photo",
+      "\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0443 JPG/PNG \u0434\u043E 10 \u041C\u0438\u0411 \u0438\u0437 ~/.vk-community-mcp/photos. \u0422\u043E\u043B\u044C\u043A\u043E \u0438\u043C\u044F \u0444\u0430\u0439\u043B\u0430. \u041F\u043E\u0441\u043B\u0435 \u0440\u0443\u0447\u043D\u043E\u0433\u043E \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F execute_approved \u0432\u0435\u0440\u043D\u0451\u0442 attachment \u0434\u043B\u044F \u043F\u043E\u0441\u0442\u0430.",
+      { file: external_exports.string().min(1).max(155) },
+      (p) => prepare(s, p, "upload"),
+      true,
+      false
+    );
+    tool(
+      "execute_approved",
+      "\u0418\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u044C \u043E\u0434\u043D\u0443 \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u043D\u0443\u044E \u0432\u0440\u0443\u0447\u043D\u0443\u044E \u043F\u0440\u0430\u0432\u043A\u0443, \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0443 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438 \u0438\u043B\u0438 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0443 \u043E\u0442\u0432\u0435\u0442\u0430 \u043F\u043E \u043F\u0440\u044F\u043C\u043E\u043C\u0443 \u0443\u043A\u0430\u0437\u0430\u043D\u0438\u044E \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F.",
+      { draft_id: external_exports.uuid() },
+      (p) => send(s, api, p.draft_id, false),
+      true
+    );
+    tool(
+      "publish_post",
+      "\u041E\u043F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u0442\u044C \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u043D\u044B\u0439 \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0435\u043C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0438\u043B\u0438 \u043F\u0435\u0440\u0435\u0434\u0430\u0442\u044C \u0435\u0433\u043E \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u044C VK. \u0422\u043E\u043B\u044C\u043A\u043E \u043F\u043E \u043F\u0440\u044F\u043C\u043E\u043C\u0443 \u0443\u043A\u0430\u0437\u0430\u043D\u0438\u044E \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F. \u041E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u0435 \u0432\u0440\u0443\u0447\u043D\u0443\u044E \u0432\u043D\u0435 MCP.",
+      { draft_id: external_exports.uuid() },
+      (p) => send(s, api, p.draft_id),
+      true
+    );
+  }
   await server.connect(new StdioServerTransport());
 }
 run().catch((e) => {

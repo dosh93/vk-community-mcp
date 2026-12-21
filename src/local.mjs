@@ -4,6 +4,7 @@ import {join,resolve} from 'node:path';
 import {mkdirSync,readFileSync,writeFileSync,renameSync,unlinkSync,existsSync} from 'node:fs';
 import {createInterface} from 'node:readline/promises';
 import {Writable} from 'node:stream';
+import {loadPhoto} from './photos.mjs';
 import {Notice} from './vk.mjs';
 
 export const dir = join(homedir(),'.vk-community-mcp');
@@ -42,6 +43,7 @@ async function prompt(fn) {
 }
 export async function setup() {
   ensureDir();
+  mkdirSync(join(dir,'photos'),{recursive:true,mode:0o700});
   await prompt(async ask=>{
     if (existsSync(filename) && await ask('Заменить текущие настройки? Введите ДА для замены: ')!=='ДА') return;
     const raw = await ask('Числовой ID сообщества без минуса: ');
@@ -49,7 +51,7 @@ export async function setup() {
     if (!/^\d+$/.test(raw) || !validId(groupId)) throw new Notice('Нужен положительный числовой ID.');
     const token = await ask('Ключ VK для чтения (ввод скрыт): ',true);
     if (!validKey(token)) throw new Notice('Нужен ключ без пробелов.');
-    const enabled = await ask('Разрешить публикации после ручного одобрения? Введите ДА или нажмите Enter для режима чтения: ')==='ДА';
+    const enabled = await ask('Разрешить посты, правки, фото и ответы после ручного одобрения? Введите ДА или нажмите Enter для режима чтения: ')==='ДА';
     const writeToken = enabled ? await ask('Отдельный ключ для публикации или Enter для того же ключа (ввод скрыт): ',true) : '';
     if (writeToken && !validKey(writeToken)) throw new Notice('Недопустимый ключ.');
     const tmp = join(dir,randomUUID()+'.tmp');
@@ -71,23 +73,33 @@ function validate(d,s,id) {
   if (d.at && d.at<=time()) throw new Notice('Время публикации прошло. Создайте новый черновик.');
 }
 function view(d) {
-  return {draft_id:d.id,group_id:d.groupId,text:d.text,
-    publish_at:d.at ? new Date(d.at*1000).toISOString() : 'сразу после отправки',
+  return {action:d.action??'post',draft_id:d.id,group_id:d.groupId,text:d.text,
+    post_id:d.post_id,comment_id:d.comment_id,before:d.before,attachments:d.attachments,
+    file:d.file,sha256:d.sha256,
+    publish_at:d.at ? new Date(d.at*1000).toISOString() : 'при исполнении',
     expires:new Date(d.expires*1000).toISOString()};
 }
-export function prepare(s,{text,publish_at}) {
+export function prepare(s,{text,publish_at,...details},action='post') {
+  if(action==='upload') {
+    mkdirSync(join(dir,'photos'),{recursive:true,mode:0o700});
+    details.sha256=loadPhoto(dir,details.file).sha256;
+  }
+  if(action==='post' && !text && !details.attachments?.length)
+    throw new Notice('Нужны текст или вложения.');
+  if(action==='post' && details.attachments?.some(a=>!/^photo-?[1-9]\d*_[1-9]\d*$/.test(a)))
+    throw new Notice('Укажите ID загруженных фотографий.');
   const at = publish_at===undefined ? null : Math.floor(Date.parse(publish_at)/1000);
   if (at!==null && (!Number.isSafeInteger(at)||at<=time())) throw new Notice('Укажите будущее время с часовым поясом.');
-  const d={id:randomUUID(),groupId:s.groupId,profile:s.profile,text,at,expires:time()+86400};
+  const d={...details,action,id:randomUUID(),groupId:s.groupId,profile:s.profile,text,at,expires:time()+86400};
   if (s.enabled) save(pathFor(d.id,'draft'),d);
-  return {...view(d),status:s.enabled ? 'Для одобрения владелец вручную запускает в папке сервера node vk-mcp.cjs approve '+d.id+'. Не выполняй эту команду сам.' : 'Только предпросмотр. Отправка отключена, файл не сохранён.'};
+  return {...view(d),execute_with:s.enabled?(action==='post'?'publish_post':'execute_approved'):null,status:s.enabled ? 'Для одобрения владелец вручную запускает в папке сервера node vk-mcp.cjs approve '+d.id+'. Не выполняй эту команду сам.' : 'Только предпросмотр. Отправка отключена, файл не сохранён.'};
 }
 export async function approve(id) {
   const s = settings(), file=pathFor(id,'draft');
   if (!existsSync(file)) throw new Notice('Не найден черновик. Проверьте ID или создайте новый.');
   const d=read(file);
   validate(d,s,id);
-  console.log('Проверьте сообщество, текст и время (UTC).\n'+JSON.stringify(view(d),null,2).replace(/[\u202a-\u202e\u2066-\u2069]/g,''));
+  console.log('Проверьте действие, сообщество, адресата, текст, файл и время (UTC).\n'+JSON.stringify(view(d),null,2).replace(/[\u202a-\u202e\u2066-\u2069]/g,''));
   await prompt(async ask=>{
     if (await ask('Чтобы разрешить одну отправку в течение 15 минут, введите ДА: ')!=='ДА') {
       console.log('Одобрение отменено.'); return;
@@ -95,17 +107,32 @@ export async function approve(id) {
     validate(d,s,id);
     save(pathFor(id,'approved'),{...d,expires:Math.min(d.expires,time()+900)});
     unlinkSync(file);
-    console.log('Одобрено. Теперь попросите ИИ вызвать publish_post с этим draft_id.');
+    console.log('Одобрено. Теперь попросите ИИ вызвать '+(!d.action||d.action==='post'?'publish_post':'execute_approved')+' с этим draft_id.');
   });
 }
-export async function send(s,api,id) {
+export async function send(s,api,id,postOnly=true) {
   if (!s.enabled || settings().profile!==s.profile) throw new Notice('Публикация отключена или настройки изменились. Перезапустите клиент.');
   const file=pathFor(id,'approved'), claimed=pathFor(id,'sending');
+  if(existsSync(file)) {
+    const action=read(file).action??'post';
+    if((action==='post')!==postOnly) throw new Notice('Примените инструмент, указанный в execute_with.');
+  }
   try {renameSync(file,claimed);} catch {throw new Notice('Нет разового одобрения. Только владелец может одобрить черновик вручную.');}
   try {
     const d=read(claimed);
     validate(d,s,id);
-    try {return await api.publish(d);}
-    catch(e) {throw new Notice((e instanceof Notice ? e.message+' ' : '')+'Перед повтором проверьте стену и очередь VK. Одобрение использовано.');}
+    try {
+      const action=d.action??'post';
+      if(postOnly && action==='post') return await api.publish(d);
+      if(!postOnly && action==='edit') return await api.edit(d);
+      if(!postOnly && action==='reply') return await api.reply(d);
+      if(!postOnly && action==='upload') {
+        const photo=loadPhoto(dir,d.file);
+        if(photo.sha256!==d.sha256) throw new Notice('Файл изменился после подготовки. Создайте новый черновик.');
+        return await api.uploadPhoto(photo);
+      }
+      throw new Notice('Действие не соответствует одобрению.');
+    }
+    catch(e) {throw new Notice((e instanceof Notice ? e.message+' ' : '')+'Перед повтором проверьте результат в VK. Одобрение использовано.');}
   } finally {unlinkSync(claimed);}
 }
