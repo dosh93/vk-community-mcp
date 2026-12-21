@@ -36979,6 +36979,12 @@ function createApi(settings2, request = fetch) {
         pinned: !!p.is_pinned,
         text: (p.text ?? "").slice(0, 2e3),
         truncated: p.text?.length > 2e3,
+        photos: (p.attachments ?? []).flatMap((a) => {
+          const x = a?.type === "photo" && a.photo;
+          if (!Number.isSafeInteger(x?.owner_id) || !x.owner_id || !Number.isSafeInteger(x.id) || x.id < 1) return [];
+          const attachment = "photo" + x.owner_id + "_" + x.id;
+          return [{ attachment, url: "https://vk.com/" + attachment }];
+        }),
         views: p.views?.count ?? null,
         likes: p.likes?.count ?? null,
         comments: p.comments?.count ?? null,
@@ -37319,7 +37325,7 @@ async function run() {
   const post = { text: text.optional(), attachments: external_exports.array(external_exports.string().regex(/^photo-?[1-9]\d*_[1-9]\d*$/)).max(10).optional() };
   tool(
     "get_posts",
-    "\u0421\u0442\u0435\u043D\u0430 \u0438\u043B\u0438 \u043E\u0447\u0435\u0440\u0435\u0434\u044C \u043E\u0442\u043B\u043E\u0436\u0435\u043D\u043D\u044B\u0445 \u043F\u043E\u0441\u0442\u043E\u0432. \u0414\u043E 100 \u0437\u0430\u043F\u0438\u0441\u0435\u0439, \u043F\u0435\u0440\u0432\u044B\u0435 2000 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432 \u0438 \u0441\u0447\u0451\u0442\u0447\u0438\u043A\u0438. \u0417\u0430\u043A\u0440\u0435\u043F\u043B\u0451\u043D\u043D\u0430\u044F \u0437\u0430\u043F\u0438\u0441\u044C \u043C\u043E\u0436\u0435\u0442 \u0431\u044B\u0442\u044C \u043F\u0435\u0440\u0432\u043E\u0439.",
+    "\u0421\u0442\u0435\u043D\u0430 \u0438\u043B\u0438 \u043E\u0447\u0435\u0440\u0435\u0434\u044C \u043E\u0442\u043B\u043E\u0436\u0435\u043D\u043D\u044B\u0445 \u043F\u043E\u0441\u0442\u043E\u0432. \u0414\u043E 100 \u0437\u0430\u043F\u0438\u0441\u0435\u0439, \u043F\u0435\u0440\u0432\u044B\u0435 2000 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432, \u0441\u0447\u0451\u0442\u0447\u0438\u043A\u0438 \u0438 ID \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0439 \u0432 photos[].attachment. \u0414\u043B\u044F \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 \u043E\u043F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u043D\u043D\u043E\u0433\u043E \u0444\u043E\u0442\u043E \u0441\u0432\u0435\u0440\u044C\u0442\u0435 \u0432\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0441 \u043E\u0436\u0438\u0434\u0430\u0435\u043C\u044B\u043C ID. \u0417\u0430\u043A\u0440\u0435\u043F\u043B\u0451\u043D\u043D\u0430\u044F \u0437\u0430\u043F\u0438\u0441\u044C \u043C\u043E\u0436\u0435\u0442 \u0431\u044B\u0442\u044C \u043F\u0435\u0440\u0432\u043E\u0439.",
     { ...page, filter: external_exports.enum(["owner", "postponed"]).default("owner") },
     api.posts
   );

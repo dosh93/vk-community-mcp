@@ -36,7 +36,15 @@ test('stdio, pagination, missing metrics, comments, read-only by default',async 
   assert.equal(tools.length,10);
   assert.ok(!tools.includes('publish_post'));
   assert.equal((await get('get_community')).members,234);
-  assert.equal((await get('get_posts',{offset:1,count:1})).items[0].id,2);
+  const wall=await get('get_posts');
+  assert.deepEqual(wall.items[0].photos,[
+    {attachment:'photo-123_7',url:'https://vk.com/photo-123_7'},
+    {attachment:'photo456_10',url:'https://vk.com/photo456_10'}
+  ]);
+  assert.doesNotMatch(JSON.stringify(wall),/private-photo|access_key/);
+  const second=await get('get_posts',{offset:1,count:1});
+  assert.equal(second.items[0].id,2);
+  assert.deepEqual(second.items[0].photos,[]);
   assert.equal((await get('get_comments',{post_id:1})).items[0].text,'Комментарий');
   const report=await get('get_statistics');
   assert.equal(report.metrics.views.average,100);

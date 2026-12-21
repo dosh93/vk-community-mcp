@@ -45,7 +45,7 @@ async function run(){
   const text=z.string().trim().min(1).max(15000);
   const at=z.iso.datetime({offset:true});
   const post={text:text.optional(),attachments:z.array(z.string().regex(/^photo-?[1-9]\d*_[1-9]\d*$/)).max(10).optional()};
-  tool('get_posts','Стена или очередь отложенных постов. До 100 записей, первые 2000 символов и счётчики. Закреплённая запись может быть первой.',
+  tool('get_posts','Стена или очередь отложенных постов. До 100 записей, первые 2000 символов, счётчики и ID фотографий в photos[].attachment. Для проверки опубликованного фото сверьте вложение с ожидаемым ID. Закреплённая запись может быть первой.',
     {...page,filter:z.enum(['owner','postponed']).default('owner')},api.posts);
   tool('get_new_comments','Только по явной просьбе проверить новые комментарии. Первый вызов сохраняет начальную позицию, следующие читают по одной порции событий и сдвигают позицию. Никакого фонового опроса. Для истории используйте get_comments.',
     {},api.commentCheck(dir),true);

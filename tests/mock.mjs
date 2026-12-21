@@ -74,7 +74,14 @@ globalThis.fetch = async (url,{body,method,redirect})=>{
     if(m.endsWith('getContentStatsByPeriod') && p.content_ids==='1' && p.content_type==='post') return json([{id:1,bookmarks:2}]);
   }
   if (m==='wall.get') return json({count:2,items:[
-    {date:1700000000,id:1,text:'Тест',views:{count:100},likes:{count:3},comments:{count:2},reposts:{count:1}},
+    {date:1700000000,id:1,text:'Тест',views:{count:100},likes:{count:3},comments:{count:2},reposts:{count:1},attachments:[
+      {type:'photo',photo:{owner_id:-123,id:7,access_key:'private-photo-key',sizes:[{url:'private-photo-url'}]}},
+      {type:'video',video:{owner_id:-123,id:8}},
+      {type:'photo',photo:{owner_id:0,id:9}},
+      {type:'photo',photo:{owner_id:123,id:0}},
+      {type:'photo'},
+      {type:'photo',photo:{owner_id:456,id:10}}
+    ]},
     {date:1700000001,id:2,text:'Новость',likes:{count:0},comments:{count:0},reposts:{count:0}}
   ].slice(+p.offset,+p.offset + +p.count)});
   if (m==='wall.getComments' && p.post_id==='1') return json({count:1,items:[{id:3,date:1700000002,text:'Комментарий'}]});

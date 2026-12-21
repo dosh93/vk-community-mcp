@@ -79,6 +79,12 @@ export function createApi(settings, request = fetch) {
         id:p.id,url:'https://vk.com/wall'+owner_id+'_'+p.id,
         date:new Date(p.date*1000).toISOString(),pinned:!!p.is_pinned,
         text:(p.text ?? '').slice(0,2000),truncated:p.text?.length > 2000,
+        photos:(p.attachments??[]).flatMap(a=>{
+          const x=a?.type==='photo' && a.photo;
+          if(!Number.isSafeInteger(x?.owner_id)||!x.owner_id||!Number.isSafeInteger(x.id)||x.id<1) return [];
+          const attachment='photo'+x.owner_id+'_'+x.id;
+          return [{attachment,url:'https://vk.com/'+attachment}];
+        }),
         views:p.views?.count ?? null, likes:p.likes?.count ?? null,
         comments:p.comments?.count ?? null,reposts:p.reposts?.count ?? null
       }))};
